@@ -1,0 +1,20 @@
+# Development plans
+
+This folder holds the firmware's architecture decision records (ADRs): what was decided, why, and plans not yet built. It is not the authority for current behaviour; that lives in the source, `sdkconfig.defaults*` and `docs/technical_brief.md`.
+
+This index says only where each ADR stands. How it got there (device captures, readings, review verdicts) is in the ADR's folder, in its `progress.md` when it has one.
+
+Status: **Draft**, being discussed, not approved. **Decided**, approved and not built. **Open**, partly built, with the part under "Left" still to do. **Built**, built, flashed and verified on the device, nothing left. **Stopped**, tried or measured and given up, with the reason in its README; what it built for the product is removed. **Archived**, removed from the tree (`git log --all -- docs/developments_plans/<folder>` brings it back).
+
+How an ADR is written: in plain words and good intent. What we want, the owner's direction, what we know (measured facts, checked in the code), what we will do and why, and how the device shows it works; `progress.md` records what was built and measured. No mandatory sections, stage checklists, sign-offs or agent rules.
+
+How an ADR is worked:
+- **Approval first.** Work on an ADR starts when the owner approves it.
+- **One at a time.** One ADR is open at a time: every step of one is Built before the next starts. Functional changes and dependency updates are separate ADRs that never cross over.
+- **Stage gates, not small ADRs.** A large ADR is built in gates inside it. A gate is approved and built on its own and may be merged by a PR of its own; the ADR stays Open until its last gate.
+- **Close before the PR.** An ADR is closed (Built, in its README, its progress and this index) in its own branch before its PR is opened, so a merge never leaves it Open.
+- **Every open item has an exit.** An Open ADR, a wait or a question names what closes it, not a date.
+
+| ADR | Title | Status | Left | Decision | Where |
+|---|---|---|---|---|---|
+| 001 | The pager: messages from agents on the mini 12864 | Open | Approved 2026-11-23 with the recommended answers. Gate 1 (board bring-up) Built 2026-11-23, checked by the owner. Gate 2 (the pager without a network) Built 2026-11-23, checked by the owner. Gate 3 (agents post over Wi-Fi) Built 2026-11-23, set up again by the owner, the QR code kept. Left: gate 4 (for the agents), on the owner's approval | Agents post over Wi-Fi (HTTP, JSON; text up to 2,000 bytes, longer refused with the reason); Wi-Fi set up with the ESP SoftAP Prov app as the Open Weapon Mount Computer, from Settings (the list's title); each message plays a hello, shows for 30 s, then the list; the last 64 kept in flash through restarts, the oldest dropped; Chinese and English in one pixel font; our own display code, no LVGL; built in four gates | [ADR-001](ADR-001-pager/README.md) |

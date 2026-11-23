@@ -1,0 +1,14 @@
+## IDF Component Manager Manifest File
+dependencies:
+  idf:
+    version: '>=6.1.0'
+  # The 12864's WS2812 chain (the backlight and the knob's LEDs) on the RMT
+  espressif/led_strip: ^3.0.0
+  # Wi-Fi set-up with the ESP SoftAP Prov app, as the Open Weapon Mount Computer (it left ESP-IDF in v6)
+  espressif/network_provisioning: ^1.4.0
+  # om-<id>.local
+  espressif/mdns: ^1.8.2
+  # The API's JSON (ESP-IDF v6 no longer carries cJSON)
+  espressif/cjson: ^1.7.19
+  # The Wi-Fi set-up's QR code (ADR-001's trial): Nayuki's qrcodegen, as the mock's Python qrcodegen
+  espressif/qrcode: ^0.1.0

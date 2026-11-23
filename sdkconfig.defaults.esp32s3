@@ -1,0 +1,18 @@
+# ESP32-S3 settings that differ from the ESP-IDF v6.1 defaults, for the Waveshare ESP32-S3-Pico (ESP32-S3R2:
+# 2 MB quad PSRAM in the package, 16 MB flash). Keep only what is needed, each with why.
+
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+# The R2's PSRAM is quad, not octal: GPIO33 to 37 stay free for the header (GP8 to GP12)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_LOG_COLORS=y
+
+# Wi-Fi set-up (ADR-001, gate 3): protocomm security 1 with a PoP, as the Open Weapon Mount Computer; v6 turns it off
+# by default
+CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y

@@ -1,0 +1,81 @@
+#include <string.h>
+
+#include "esp_log.h"
+
+#include "font.h"
+
+#define TAG "Font"
+
+#define FONT_INDEX_ENTRY 16
+
+// Made from fonts/*.bdf at build time (main/CMakeLists.txt, scripts/bdf2font.py)
+extern const uint8_t font_body_start[] asm("_binary_font_body_bin_start");
+extern const uint8_t font_small_start[] asm("_binary_font_small_bin_start");
+
+font_t font_body;
+font_t font_small;
+
+
+static uint32_t font_u32(const uint8_t *at) {
+    return (uint32_t) at[0] | ((uint32_t) at[1] << 8) | ((uint32_t) at[2] << 16) | ((uint32_t) at[3] << 24);
+}
+
+
+static void font_entry(const font_t *font, uint32_t idx, font_glyph_t *glyph) {
+    const uint8_t *entry = font->index + (size_t) idx * FONT_INDEX_ENTRY;
+    glyph->bits = font->bitmaps + font_u32(entry + 4);
+    glyph->dx = entry[8];
+    glyph->w = entry[9];
+    glyph->h = entry[10];
+    glyph->xoff = (int8_t) entry[11];
+    glyph->yoff = (int8_t) entry[12];
+}
+
+
+static esp_err_t font_open(font_t *font, const uint8_t *blob, const char *name) {
+    if (memcmp(blob, "OMF1", 4) != 0) {
+        ESP_LOGE(TAG, "%s: not a font blob", name);
+        return ESP_ERR_INVALID_STATE;
+    }
+    font->count = font_u32(blob + 4);
+    font->index = blob + 8;
+    font->bitmaps = font->index + (size_t) font->count * FONT_INDEX_ENTRY;
+    if (!font_glyph(font, '0', &font->zero)) {
+        ESP_LOGE(TAG, "%s: no \"0\"", name);
+        return ESP_ERR_INVALID_STATE;
+    }
+    ESP_LOGI(TAG, "%s: %lu glyphs", name, (unsigned long) font->count);
+    return ESP_OK;
+}
+
+
+esp_err_t font_init(void) {
+    esp_err_t err = font_open(&font_body, font_body_start, "body");
+    if (err == ESP_OK) {
+        err = font_open(&font_small, font_small_start, "small");
+    }
+    return err;
+}
+
+
+bool font_glyph(const font_t *font, uint32_t code, font_glyph_t *glyph) {
+    uint32_t lo = 0;
+    uint32_t hi = font->count;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        uint32_t at = font_u32(font->index + (size_t) mid * FONT_INDEX_ENTRY);
+        if (at == code) {
+            font_entry(font, mid, glyph);
+            return true;
+        }
+        if (at < code) {
+            lo = mid + 1;
+        }
+        else {
+            hi = mid;
+        }
+    }
+    *glyph = font->zero;
+    glyph->bits = NULL;         // drawn as the box's outline
+    return false;
+}

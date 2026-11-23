@@ -1,0 +1,49 @@
+# Sources by role (AGENTS.md): app wiring, board bring-up, shared helpers, services (no UI), the UI, test and
+# diagnostic tools
+file(GLOB_RECURSE SRC_FILES "*.c")  # a new file needs `idf.py reconfigure`
+set(MAIN_INCLUDE_DIRS app board common services ui tools)
+
+set(ALL_DEPS
+    freertos
+    esp_driver_gpio
+    esp_driver_spi
+    esp_driver_uart
+    vfs
+    nvs_flash
+    esp_partition
+    esp_rom
+    heap
+    esp_timer
+    esp_app_format
+    espcoredump
+    esp_wifi
+    esp_netif
+    esp_event
+    esp_http_server
+    lwip
+)
+
+idf_component_register(
+    SRCS ${SRC_FILES}
+    INCLUDE_DIRS ${MAIN_INCLUDE_DIRS}
+    REQUIRES ${ALL_DEPS}
+    # Claude-chan, read as text at the start (ui/figure.c); the mock-ups read the same file
+    EMBED_TXTFILES "../fonts/claude_chan.txt")
+
+# The screen's two fonts, made from the BDF files the mock-ups read (scripts/bdf2font.py, ADR-001)
+idf_build_get_property(python PYTHON)
+set(FONT_DIR "${CMAKE_CURRENT_LIST_DIR}/../fonts")
+set(FONT_TOOL "${CMAKE_CURRENT_LIST_DIR}/../scripts/bdf2font.py")
+set(FONT_BODY_BDF "${FONT_DIR}/fusion-pixel-12px-proportional-zh_hans.bdf")
+set(FONT_SMALL_BDF "${FONT_DIR}/fusion-pixel-10px-proportional-zh_hans.bdf")
+set(FONT_BODY_BIN "${CMAKE_CURRENT_BINARY_DIR}/font_body.bin")
+set(FONT_SMALL_BIN "${CMAKE_CURRENT_BINARY_DIR}/font_small.bin")
+add_custom_command(OUTPUT "${FONT_BODY_BIN}"
+    COMMAND "${python}" "${FONT_TOOL}" "${FONT_BODY_BDF}" "${FONT_BODY_BIN}"
+    DEPENDS "${FONT_TOOL}" "${FONT_BODY_BDF}" VERBATIM)
+add_custom_command(OUTPUT "${FONT_SMALL_BIN}"
+    COMMAND "${python}" "${FONT_TOOL}" "${FONT_SMALL_BDF}" "${FONT_SMALL_BIN}"
+    DEPENDS "${FONT_TOOL}" "${FONT_SMALL_BDF}" VERBATIM)
+add_custom_target(screen_fonts DEPENDS "${FONT_BODY_BIN}" "${FONT_SMALL_BIN}")
+target_add_binary_data(${COMPONENT_LIB} "${FONT_BODY_BIN}" BINARY DEPENDS screen_fonts)
+target_add_binary_data(${COMPONENT_LIB} "${FONT_SMALL_BIN}" BINARY DEPENDS screen_fonts)

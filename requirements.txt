@@ -1,0 +1,3 @@
+# Host-side tools, for the venv at the repo root (python -m venv venv; venv/Scripts/pip install -r requirements.txt)
+pyserial    # tools/remote_control: the unit's USB console
+qrcodegen   # tools/ui_mock: the set-up's QR code, as the unit's espressif/qrcode (both Nayuki's)
