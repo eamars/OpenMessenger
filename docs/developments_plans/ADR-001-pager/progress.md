@@ -91,3 +91,15 @@ Not established: what failed the first time. The channel move while the app wait
 The owner: the app went "straight through" this time, no error. The first attempt's failure stays not reproduced; the next one is caught by `setup` with its reason.
 
 **Gate 3: Built 2026-11-23.** The QR code is kept (the owner's phone reads it). Next: gate 4 (for the agents), on the owner's approval.
+
+### Gate 4, for the agents
+
+Built 2026-11-23:
+- The skill `page-owner` (`.agents/skills/page-owner/SKILL.md`), self-contained for any project: when to page (done, blocked, broken; never progress, never in a loop), what a page says on this screen, the request in PowerShell, curl and Python, what to do when it is refused or not answered. AGENTS.md's "Paging the owner" points this repository's agents to it.
+- Each example posted to the unit with Chinese in it: PowerShell 7, Windows PowerShell 5.1 (direct and `-EncodedCommand`, and a script file with a BOM), curl from Git Bash, Python. Windows PowerShell 5.1 garbled the Chinese from a script file without a BOM (it reads it in the ANSI code page): the skill says so. A refusal's reason read with `$_.ErrorDetails.Message` in both PowerShells. An absent unit (`om-0000.local`) fails in under 5 s (curl exit 6).
+
+The proof: a fresh agent working in the OpenTrickler repository, given only the skill's file, did a read-only job there (its ADR index) and paged the owner with the result: `201 {"id":1}` at the first attempt, `from` "Claude", text "OpenTrickler: ADR index lists 15 ADRs (015 archived). Open: only ADR-009, controller and tuning. No action needed." On the unit: the message kept as sent, at 21:15; its screen and the list equal to their mocks (session 20261123-211614-gate4). It touched no file.
+
+What the agent found unclear, each answered in the skill: how a page wraps (by itself; about 60 Latin characters a screen, measured on its page, where the skill had guessed 80), which language (the one in use with the owner), what other replies mean (not taken: say so, no loop), how to see a refusal's reason in PowerShell (`try`/`catch`, both versions).
+
+**Gate 4: Built 2026-11-23. ADR-001: Built.**

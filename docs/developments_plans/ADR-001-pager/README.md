@@ -1,6 +1,6 @@
 # ADR-001: the pager, messages from agents on the mini 12864
 
-Status: **Open** 2026-11-23. Approved by the owner with every recommended answer ("Approve as recommended"), after settling Wi-Fi set-up and the message length the same day. Gate 1 (board bring-up) Built 2026-11-23. Gate 2 (the pager without a network) Built 2026-11-23, checked by the owner. Gate 3 (agents post over Wi-Fi) Built 2026-11-23: `gate3` passes, set up and set up again by the owner, the QR code kept. Gate 4 next, on the owner's approval. Progress in [progress.md](progress.md).
+Status: **Built** 2026-11-23, all four gates. Approved by the owner with every recommended answer ("Approve as recommended"), after settling Wi-Fi set-up and the message length the same day. Gate 1 (board bring-up) Built 2026-11-23. Gate 2 (the pager without a network) Built 2026-11-23, checked by the owner. Gate 3 (agents post over Wi-Fi) Built 2026-11-23: `gate3` passes, set up and set up again by the owner, the QR code kept. Gate 4 (for the agents) Built 2026-11-23: the skill `page-owner`, proven by a fresh agent paging from another repository. Progress in [progress.md](progress.md).
 
 ## What we want
 

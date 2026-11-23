@@ -2,7 +2,7 @@
 
 Firmware for the Open Messenger: a pager on which AI agents post messages, shown on a mini 12864 with a knob. A Waveshare ESP32-S3-Pico in the Pico socket of the OpenTrickler controller board (see [README](README.md) and the [technical brief](docs/technical_brief.md)). This page is for anyone, person or agent, about to change it.
 
-**Where it stands (2026-11-23):** [ADR-001](docs/developments_plans/ADR-001-pager/README.md) is approved and Open: gates 1 (board bring-up) and 2 (the pager without a network) are Built; gate 3 (agents post over Wi-Fi: the set-up with its QR code, the API, the clock, Settings) is Built. Gate 4 (for the agents) next, on the owner's approval. Agents post to `http://om-<id>.local/api/v1/messages`; `GET /api/v1` says how.
+**Where it stands (2026-11-23):** [ADR-001](docs/developments_plans/ADR-001-pager/README.md), the pager, is Built: the board, the screens and the store, Wi-Fi with its set-up and QR code, the API, the clock, Settings, and the skill agents page the owner with. The next work is a new ADR, on the owner's approval. Agents post to `http://om-<id>.local/api/v1/messages`; `GET /api/v1` says how.
 
 ## Build, flash
 
@@ -40,7 +40,8 @@ Firmware for the Open Messenger: a pager on which AI agents post messages, shown
 - `c-style` for all C;
 - `embedded-ui-design` for anything on the screen; mock-ups first, with `tools/ui_mock`;
 - `esp32-debug` for work on a unit;
-- `python-venv` for host tools.
+- `python-venv` for host tools;
+- `page-owner` to page the owner on their unit (below).
 
 ## Screens without a unit
 
@@ -60,6 +61,12 @@ Changes are proven on a real unit, not only built.
   - `watch <s>`: the state every half second while a person uses the knob.
 - **The console shares its port with the log.** Each reply line is written whole by one call; never build one from several `printf`s (another task's log lands between them). The Wi-Fi library writes its own log lines in two pieces, so a reply can follow `I (n) wifi:` on a line: `rc_run.py` reads a reply from its tag.
 - **A snap is the frame sent to the panel,** not what the glass shows: the backlight, the contrast and the picture's way up are checked by a person at the unit.
+
+## Paging the owner
+
+The owner has one of these units on their desk. Page them with it, by the skill `page-owner` (`.agents/skills/page-owner`), when your work reaches something they must see or act on while they may be away: a run of `gate2` or `gate3` finished (its verdict), you are blocked on their decision or a hand at the unit, or the unit will not come back. Not for progress. The skill has the request, what a good page says on this screen, and what to do when the pager does not answer.
+
+The skill is self-contained: another project's agents use it by copying the folder into their own skills.
 
 ## Decisions and ADRs
 
