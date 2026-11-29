@@ -37,4 +37,9 @@
 #define APP_BACKLIGHT_COLOUR 0xffffff
 #define APP_KNOB_LED_COLOUR 0x0f0f0f
 
+// The idle clock (ADR-002): the pager goes idle after a minute untouched by default ("Idle after" in the menu); the
+// clock's brightness at the start, a level of ten (ui.c's levels), until the knob sets it
+#define APP_IDLE_AFTER_S 60
+#define APP_CLOCK_LEVEL 5
+
 #endif  // APP_CFG_H_

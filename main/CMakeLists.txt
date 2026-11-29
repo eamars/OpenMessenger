@@ -44,6 +44,17 @@ add_custom_command(OUTPUT "${FONT_BODY_BIN}"
 add_custom_command(OUTPUT "${FONT_SMALL_BIN}"
     COMMAND "${python}" "${FONT_TOOL}" "${FONT_SMALL_BDF}" "${FONT_SMALL_BIN}"
     DEPENDS "${FONT_TOOL}" "${FONT_SMALL_BDF}" VERBATIM)
-add_custom_target(screen_fonts DEPENDS "${FONT_BODY_BIN}" "${FONT_SMALL_BIN}")
+# The menu's two, OpenTrickler's Helvetica (ADR-002)
+set(FONT_MENU_BIN "${CMAKE_CURRENT_BINARY_DIR}/font_menu.bin")
+set(FONT_MENU_BOLD_BIN "${CMAKE_CURRENT_BINARY_DIR}/font_menu_bold.bin")
+add_custom_command(OUTPUT "${FONT_MENU_BIN}"
+    COMMAND "${python}" "${FONT_TOOL}" "${FONT_DIR}/helvR08.bdf" "${FONT_MENU_BIN}"
+    DEPENDS "${FONT_TOOL}" "${FONT_DIR}/helvR08.bdf" VERBATIM)
+add_custom_command(OUTPUT "${FONT_MENU_BOLD_BIN}"
+    COMMAND "${python}" "${FONT_TOOL}" "${FONT_DIR}/helvB08.bdf" "${FONT_MENU_BOLD_BIN}"
+    DEPENDS "${FONT_TOOL}" "${FONT_DIR}/helvB08.bdf" VERBATIM)
+add_custom_target(screen_fonts DEPENDS "${FONT_BODY_BIN}" "${FONT_SMALL_BIN}" "${FONT_MENU_BIN}" "${FONT_MENU_BOLD_BIN}")
 target_add_binary_data(${COMPONENT_LIB} "${FONT_BODY_BIN}" BINARY DEPENDS screen_fonts)
 target_add_binary_data(${COMPONENT_LIB} "${FONT_SMALL_BIN}" BINARY DEPENDS screen_fonts)
+target_add_binary_data(${COMPONENT_LIB} "${FONT_MENU_BIN}" BINARY DEPENDS screen_fonts)
+target_add_binary_data(${COMPONENT_LIB} "${FONT_MENU_BOLD_BIN}" BINARY DEPENDS screen_fonts)

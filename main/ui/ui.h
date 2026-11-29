@@ -18,6 +18,8 @@ typedef struct {
     bool flipped;
     bool test;              // the test screen is shown
     uint32_t hellos_waiting;
+    uint32_t idle_after_s;  // "Idle after" (ADR-002), 0 never
+    uint8_t clock_level;    // the idle clock's brightness, 1 to 10
 } ui_state_t;
 
 /**
@@ -56,5 +58,17 @@ void ui_request_flip(bool flipped);
  * Show gate 1's test screen (its counts from zero), or leave it for the list.
  */
 void ui_request_test(bool on);
+
+/**
+ * Go idle now (the clock), as "Idle after" would; not over a hello, the set-up or the test screen. For tests.
+ */
+void ui_request_idle(void);
+
+/**
+ * Set and store "Idle after", as the menu does.
+ *
+ * @return false when it is not one of the menu's choices (30, 60, 300, 900, 3600 s, or 0 for never).
+ */
+bool ui_request_idle_after(uint32_t seconds);
 
 #endif  // UI_H_

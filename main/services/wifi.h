@@ -48,6 +48,11 @@ void wifi_get_status(wifi_status_t *status);
 bool wifi_is_joined(void);
 
 /**
+ * The joined network's signal, in dBm; 0 when not joined.
+ */
+int wifi_signal(void);
+
+/**
  * Forget the stored network and start the set-up again.
  */
 void wifi_request_setup(void);

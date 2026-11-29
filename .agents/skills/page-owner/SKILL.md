@@ -63,7 +63,7 @@ print(urllib.request.urlopen(request, timeout=5).read().decode())
 
 - **`400`:** its `error` says what is wrong (too long, empty, not JSON). Fix that and post once more.
 - **Anything else** (no answer in 5 s, the name does not resolve, another status such as `413` or `5xx`): the page was not taken, and the pager is off, not on this network, or in trouble. Do not retry in a loop: say in your reply to the owner that the page did not go through, and carry on.
-- **The name:** `om-231c.local` is the owner's unit, found by mDNS. If a network does not resolve `.local` names, its address is on the pager (the list's title, then Settings). `GET http://om-231c.local/api/v1` describes the unit and its API.
+- **The name:** `om-231c.local` is the owner's unit, found by mDNS. If a network does not resolve `.local` names, its address is on the pager (the list's title, then Menu, Wi-Fi). `GET http://om-231c.local/api/v1` describes the unit and its API.
 
 ## Checking a page
 

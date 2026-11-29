@@ -31,7 +31,7 @@ void frame_outline(int x, int y, int w, int h);
 void frame_bits(int x, int y, int w, int h, const uint8_t *bits);
 
 // What a screen says it shows, for the console's snap: "list focus=2 first=0" and the like
-#define FRAME_WHAT_MAX 64
+#define FRAME_WHAT_MAX 96
 
 /**
  * Send the pages drawn since the last flush.
@@ -41,11 +41,18 @@ void frame_bits(int x, int y, int w, int h, const uint8_t *bits);
 void frame_flush(const char *what);
 
 /**
- * A copy of the frame as sent, and what it shows, for a snap.
+ * How the glass shows the frame: bright (the panel's inversion, a 1 dark on the lit glass: the whole UI, ADR-001) or
+ * negative (a 1 a lit pixel on the dark glass: the idle clock, ADR-002). Kept with the frame for a copy.
+ */
+void frame_set_glass(bool bright);
+
+/**
+ * A copy of the frame as sent, what it shows and how the glass shows it, for a snap.
  *
  * @param out DISPLAY_FRAME_BYTES.
  * @param what FRAME_WHAT_MAX, or NULL.
+ * @param bright the glass bright (frame_set_glass()), or NULL.
  */
-void frame_copy(uint8_t *out, char *what);
+void frame_copy(uint8_t *out, char *what, bool *bright);
 
 #endif  // FRAME_H_

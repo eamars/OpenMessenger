@@ -26,7 +26,7 @@
 #define API_BODY_MAX 16384
 #define API_SCREEN_W 128
 #define API_SCREEN_H 64
-#define API_SCREEN_WHAT 64
+#define API_SCREEN_WHAT 96
 
 static httpd_handle_t api_server;
 static api_screen_source_t api_screen_source;
@@ -176,10 +176,11 @@ static size_t api_png_chunk(uint8_t *at, size_t data_len) {
 
 
 /*
- * The frame as a one-bit greyscale PNG, bright as the unit shows it (ink dark on white). Its pixel data in one
+ * The frame as a one-bit greyscale PNG, as the glass shows it: bright (a 1 dark on white) or, the idle clock,
+ * negative (a 1 white on black). Its pixel data in one
  * stored (uncompressed) deflate block: 64 rows of a filter byte and 16 bytes, 1,088 bytes, no compressor needed.
  */
-static size_t api_png(const uint8_t *rows, uint8_t *out) {
+static size_t api_png(const uint8_t *rows, bool bright, uint8_t *out) {
     static const uint8_t signature[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
     const size_t stride = API_SCREEN_W / 8;
     const size_t raw_len = API_SCREEN_H * (1 + stride);
@@ -215,7 +216,7 @@ static size_t api_png(const uint8_t *rows, uint8_t *out) {
         uint8_t line[1 + API_SCREEN_W / 8];
         line[0] = 0;    // no filter
         for (size_t x = 0; x < stride; x += 1) {
-            line[1 + x] = (uint8_t) ~rows[y * stride + x];     // ink dark: a 0 in greyscale
+            line[1 + x] = bright ? (uint8_t) ~rows[y * stride + x] : rows[y * stride + x];
         }
         for (size_t i = 0; i < sizeof(line); i += 1) {
             z[zi++] = line[i];
@@ -241,8 +242,9 @@ static esp_err_t api_screen(httpd_req_t *req) {
     static uint8_t rows[API_SCREEN_W / 8 * API_SCREEN_H];
     static uint8_t png[1200];
     char what[API_SCREEN_WHAT];
-    api_screen_source(rows, what);
-    size_t len = api_png(rows, png);
+    bool bright = true;
+    api_screen_source(rows, what, &bright);
+    size_t len = api_png(rows, bright, png);
     httpd_resp_set_type(req, "image/png");
     httpd_resp_set_hdr(req, "X-Screen", what);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");

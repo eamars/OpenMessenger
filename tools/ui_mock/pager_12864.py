@@ -127,7 +127,7 @@ def band(panel, faces, left, right_text="", wifi=True, rule=1.0, focused=False):
         right_text: the time, the count.
         wifi: the Wi-Fi mark (joined).
         rule: the share of the rule drawn, from the left: the time left before the list comes back.
-        focused: in reverse, as a focused row: on the list, a click opens Settings (the owner, 2026-11-23).
+        focused: in reverse, as a focused row: on the list, a click opens the menu (ADR-002).
     """
     lit = not focused
     if focused:
@@ -178,92 +178,10 @@ def setup_payload(network, pop):
     return f'{{"ver":"v1","name":"{network}","pop":"{pop}","transport":"softap"}}'
 
 
-# The QR code on the set-up screen (ADR-001's trial, the owner, 2026-11-23): one pixel a module, a quiet zone of four
-# modules (the standard's minimum) of lit glass on every side, the rule above it included
+# The QR code on the set-up screen (ADR-001's trial, the owner, 2026-11-23; drawn by menu_12864.py's setup_view since
+# ADR-002): one pixel a module, a quiet zone of four modules (the standard's minimum) of lit glass on every side
 QR_X, QR_Y = 4, 16
 QR_TEXT_X = 42
-
-
-def setup_view(faces, network, pop, failed=False, qr=False):
-    """
-    The Wi-Fi set-up with the ESP SoftAP Prov app: the unit's network and the PoP as text, what to do.
-
-    Args:
-        failed: the last attempt failed (a wrong password, a network out of reach): the band says so.
-        qr: the trial: the app's QR code at the left (Nayuki's qrcodegen, as the unit's espressif/qrcode), the
-            steps narrower at the right, in the small face.
-    """
-    p = Panel()
-    band(p, faces, "Set up Wi-Fi", "failed" if failed else "", wifi=False)
-    if qr:
-        from qrcodegen import QrCode
-        code = QrCode.encode_text(setup_payload(network, pop), QrCode.Ecc.LOW)
-        for y in range(code.get_size()):
-            for x in range(code.get_size()):
-                if code.get_module(x, y):
-                    p.set(QR_X + x, QR_Y + y)
-        rows = [("Join", network, True), ("App", "SoftAP Prov", False), ("PoP", pop, True)]
-        for idx, (key, value, bold) in enumerate(rows):
-            base = CONTENT_TOP + idx * faces.line_h + faces.ascent + 2
-            p.text(faces.small, QR_TEXT_X, base, key)
-            p.text(faces.small, 0, base, value, align="right", right=W - 2, bold=bold)
-        p.text(faces.small, QR_TEXT_X, CONTENT_TOP + 3 * faces.line_h + faces.ascent + 1, "or scan the code")
-        return p
-    rows = [("1 Join", network, faces.body, True), ("2 App", "ESP SoftAP Prov", faces.small, False),
-            ("3 PoP", pop, faces.body, True)]
-    for idx, (key, value, font, bold) in enumerate(rows):
-        base = CONTENT_TOP + idx * faces.line_h + faces.ascent + 2
-        p.text(faces.small, 1, base, key)
-        p.text(font, 0, base, value, align="right", right=W - 2, bold=bold)
-    return p
-
-
-def settings_view(faces, network, host, address, joined=True):
-    """
-    Settings, opened by a click on the list's title: the network the unit joined, its names, and Set up Wi-Fi again,
-    the one thing to do there (focused; Back is the title's "<"). The owner, 2026-11-23: a settings page from the
-    title rather than a Wi-Fi row at the end of the list.
-
-    Args:
-        network: the network's name, "" when not on one.
-        address: the unit's address, "" when it has none.
-    """
-    p = Panel()
-    band(p, faces, "< Settings", wifi=joined)
-    rows = [("Network", network or "-"), ("Name", host), ("Address", address or "-")]
-    for idx, (key, value) in enumerate(rows):
-        base = CONTENT_TOP + idx * faces.line_h + faces.ascent
-        key_w = p.text(faces.small, 1, base, key)
-        value = clipped(faces.body, value, W - 2 - (1 + key_w + 4))
-        p.text(faces.body, 0, base, value, align="right", right=W - 2)
-    top = CONTENT_TOP + 3 * faces.line_h
-    p.rect(0, top, W, faces.line_h)
-    p.text(faces.body, 1, top + faces.ascent, "Set up Wi-Fi again", lit=False)
-    return p
-
-
-def confirm_view(faces, network, joined=True, focus_setup=False):
-    """
-    Set up again, asked first (it leaves the network): a title, two centred lines, two softkeys. It opens on Cancel,
-    as a dialog that undoes something does (OpenTrickler's rule); the knob moves between them, a click does the
-    focused one, Back cancels.
-    """
-    p = Panel()
-    band(p, faces, "Set up again?", wifi=joined)
-    lines = (clipped(faces.small, f"Leaves {network}" if network else "Forgets the network", W - 4),
-             "and waits for the app")
-    for idx, line in enumerate(lines):
-        p.text(faces.small, 0, CONTENT_TOP + 12 + idx * 11, line, align="center")
-    top = CONTENT_TOP + 3 * faces.line_h
-    half = W // 2
-    for idx, label in enumerate(("Cancel", "Set up")):
-        focused = (idx == 1) == focus_setup
-        x0 = idx * half
-        if focused:
-            p.rect(x0, top, half, faces.line_h)
-        width = faces.body.width(label)
-        p.text(faces.body, x0 + (half - width) // 2, top + faces.ascent, label, lit=not focused)
-    return p
 
 
 def list_view(faces, messages, focus=0, first=0, total=None, joined=True, wifi_row=False):
@@ -306,7 +224,7 @@ def list_view(faces, messages, focus=0, first=0, total=None, joined=True, wifi_r
 
 def empty_view(faces, host, joined=True, wifi_row=False):
     """The list with nothing in it: where an agent posts (or that the unit is not on Wi-Fi), its title focused, the
-    one thing to do (it opens Settings)."""
+    one thing to do (it opens the menu)."""
     p = Panel()
     band(p, faces, "Messages", wifi=joined, focused=not wifi_row)
     p.text(faces.body, 0, CONTENT_TOP + faces.ascent, "No messages yet", align="center")
@@ -423,14 +341,8 @@ def main():
     add(read_view(d, "小助手", "Mon", "提醒：明天上午十点开会。")[0], "3 Opened from the list")
     add(empty_view(d, "om-4f2a.local"), "3 Nothing yet: the title focused")
 
-    add(setup_view(d, "PROV_4f2a", "70413926", qr=True), "4 Wi-Fi set-up: the QR code trial")
-    add(list_view(d, INBOX, focus=None), "4 Turned up: the title, Settings")
-    add(settings_view(d, "HomeNet", "om-4f2a.local", "192.168.1.57"), "4 Settings")
+    add(list_view(d, INBOX, focus=None), "4 Turned up: the title, the menu")
     add(empty_view(d, "om-4f2a.local", joined=False), "4 Not on Wi-Fi")
-    add(confirm_view(d, "HomeNet"), "5 Set up again? Opens on Cancel")
-    add(confirm_view(d, "HomeNet", focus_setup=True), "5 Turned to Set up")
-    add(setup_view(d, "PROV_4f2a", "70413926", failed=True), "5 Set-up failed: try again")
-    add(settings_view(d, "", "om-4f2a.local", "", joined=False), "5 Settings, not joined")
 
     add(read_view(alt, "Claude", "19:45", LONG, rule=0.95)[0], "Alt: all 10 px, 4 lines")
     add(list_view(alt, INBOX, focus=0), "Alt: list in 10 px")

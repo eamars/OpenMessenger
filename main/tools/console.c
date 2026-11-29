@@ -76,14 +76,14 @@ static void console_state(void) {
     board_leds_get(&backlight, &knob1, &knob2);
     static uint8_t rows[DISPLAY_FRAME_BYTES];
     char what[FRAME_WHAT_MAX];
-    frame_copy(rows, what);
+    frame_copy(rows, what, NULL);
     printf("@state turns=%ld clicks=%lu backs=%lu last=%s flipped=%d dropped=%lu leds=%06lx,%06lx,%06lx "
-           "messages=%u unread=%u hellos=%lu test=%d\n",
+           "messages=%u unread=%u hellos=%lu test=%d idle_after=%lu level=%u\n",
            (long) state.turns, (unsigned long) state.clicks, (unsigned long) state.backs,
            state.any ? knob_event_name(state.last) : "none", state.flipped ? 1 : 0, (unsigned long) knob_dropped(),
            (unsigned long) backlight, (unsigned long) knob1, (unsigned long) knob2,
            (unsigned) message_store_count(), (unsigned) message_store_unread(), (unsigned long) state.hellos_waiting,
-           state.test ? 1 : 0);
+           state.test ? 1 : 0, (unsigned long) state.idle_after_s, (unsigned) state.clock_level);
     printf("@screen %s\n", what);
     console_ok();
 }
@@ -93,7 +93,7 @@ static void console_snap(void) {
     static uint8_t rows[DISPLAY_FRAME_BYTES];
     char line[CONSOLE_SNAP_CHUNK / 3 * 4 + 1];
     char what[FRAME_WHAT_MAX];
-    frame_copy(rows, what);
+    frame_copy(rows, what, NULL);
     printf("@screen %s\n", what);
     printf("@snap %d %d mono_rows\n", DISPLAY_WIDTH, DISPLAY_HEIGHT);
     for (size_t at = 0; at < sizeof(rows); at += CONSOLE_SNAP_CHUNK) {
@@ -322,6 +322,24 @@ static void console_test(char *args) {
 }
 
 
+// `idle`: go idle now; `idle <s>`: "Idle after", as the menu sets it
+static void console_idle(char *args) {
+    if (args == NULL) {
+        ui_request_idle();
+    }
+    else {
+        char *end = NULL;
+        unsigned long seconds = strtoul(args, &end, 10);
+        if (end == args || *end != '\0' || !ui_request_idle_after((uint32_t) seconds)) {
+            console_err("idle [30|60|300|900|3600|0]");
+            return;
+        }
+    }
+    vTaskDelay(pdMS_TO_TICKS(150));     // the UI takes requests every 50 ms
+    console_ok();
+}
+
+
 static void console_wifi(char *args) {
     if (args != NULL && strcmp(args, "reset") == 0) {
         wifi_request_setup();
@@ -352,6 +370,7 @@ static void console_help(void) {
     printf("@help messages [clear]: every message kept, newest first, as JSON; or erase them all\n");
     printf("@help torn <from> <text>: half a record written, as a power cut leaves it; restart after it\n");
     printf("@help test <0|1>: gate 1's test screen, or back to the list\n");
+    printf("@help idle [s]: the idle clock now; or Idle after in seconds (30, 60, 300, 900, 3600, 0 never), stored\n");
     printf("@help flip <0|1>: the picture turned 180 degrees, or back (not stored)\n");
     printf("@help led <backlight> [knob1] [knob2]: colours as RRGGBB (not stored)\n");
     printf("@help pins: the knob's, the click's and Back's levels now, 1 high (all 1 at rest)\n");
@@ -394,6 +413,9 @@ static void console_run(char *line) {
     }
     else if (strcmp(line, "test") == 0) {
         console_test(args);
+    }
+    else if (strcmp(line, "idle") == 0) {
+        console_idle(args);
     }
     else if (strcmp(line, "flip") == 0) {
         console_flip(args);

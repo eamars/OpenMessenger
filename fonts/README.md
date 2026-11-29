@@ -8,7 +8,8 @@ BDF bitmap fonts. `tools/ui_mock` draws the mock-ups with them, and the firmware
 | `fusion-pixel-10px-proportional-zh_hans.bdf` | The title band and small words (25,919 glyphs, 10,687 CJK unified: a rare character in a sender's name may show as a box here) |
 | `claude_chan.txt` | The hello's figure: four poses of 48 x 48 stacked (ahead, left, right, blink), '#' a lit pixel |
 | `helvR14.bdf` | The mock-up sheet's captions only; not in the firmware |
-| `helvR08.bdf`, `helvB08.bdf`, `helvB18.bdf` | OpenTrickler's faces, kept for comparison; not used by the proposed design |
+| `helvR08.bdf`, `helvB08.bdf` | OpenTrickler's faces: the menu's text and titles, and the line under the idle clock (ADR-002); a character they lack is drawn from Fusion Pixel 10 px |
+| `helvB18.bdf` | OpenTrickler's figure face, kept for comparison (the idle clock's digits were drawn instead, ADR-002); not in the firmware |
 
 ## Where they come from
 

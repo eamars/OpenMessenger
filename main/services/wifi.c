@@ -387,6 +387,15 @@ bool wifi_is_joined(void) {
 }
 
 
+int wifi_signal(void) {
+    wifi_ap_record_t ap;
+    if (!wifi_is_joined() || esp_wifi_sta_get_ap_info(&ap) != ESP_OK) {
+        return 0;
+    }
+    return ap.rssi;
+}
+
+
 void wifi_request_setup(void) {
     wifi_req_t req = {.type = WIFI_REQ_SETUP};
     xQueueSend(wifi_queue, &req, pdMS_TO_TICKS(100));

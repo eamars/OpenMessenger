@@ -1,6 +1,7 @@
 #ifndef API_H_
 #define API_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "esp_err.h"
@@ -14,8 +15,8 @@
  */
 
 // Where the screen comes from (the UI's frame, wired by app.c: a service includes nothing from ui/): the frame's
-// rows, 1 ink, and what it shows in words
-typedef void (*api_screen_source_t)(uint8_t *rows, char *what);
+// rows, 1 ink, what it shows in words, and whether the glass shows it bright (1 dark) or negative (1 lit)
+typedef void (*api_screen_source_t)(uint8_t *rows, char *what, bool *bright);
 
 /**
  * Start the server on port 80. After the network's stack is up (wifi_init()).

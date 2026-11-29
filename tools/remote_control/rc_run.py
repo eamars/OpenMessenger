@@ -6,6 +6,8 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
     venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 snap
     venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 gate1
     venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 gate2
+    venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 menu
+    venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 idle
     venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 watch 20
 
 - `send`: commands one after another, each reply printed; an `@err` fails the run.
@@ -20,8 +22,15 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
   70 more, and a write cut half way. About two minutes.
 - `gate3`: ADR-001's gate 3 from this PC, the unit set up and on the PC's network: the API over HTTP (the index, a
   post and its hello, the message's time, the screen's PNG against its mock, the messages listed, every refusal
-  with its reason), the list's title, Settings and the confirmation (cancelled: a set-up needs the phone), a restart
-  and the network joined again. Each screen against its mock, as gate2.
+  with its reason), the list's title, the menu, the Wi-Fi card and the confirmation (cancelled: a set-up needs the
+  phone), a restart and the network joined again. Each screen against its mock, as gate2.
+- `menu`: ADR-002's menu: every page, each turn and click, each screen against tools/ui_mock/menu_12864.py's picture
+  pixel for pixel; "Idle after" changed, kept through a restart, and set back. Leaves the list at its title.
+- `idle`: ADR-002's idle clock, the unit on this PC's network: "Idle after" 30 s timed, the clock against
+  tools/ui_mock/clock_12864.py's picture, the API's PNG of it (negative), every level of the backlight and the
+  knob's LEDs, a turn not waking it, a click and Back waking it to the list, a post waking it at full brightness
+  after its message's 30 s, "Never" for 65 s, a restart keeping the level and "Idle after"; both set back.
+  gate2 and gate3 set "Idle after" to never while they run, and back.
 - `setup <s>`: a set-up done by a person with the app, followed: the set-up screen against its mock, the Wi-Fi and
   provisioning log lines with their reasons, until the unit has joined.
 - `watch <s>`: the state every half second while a person turns, clicks and presses Back; each change printed.
@@ -49,6 +58,8 @@ sys.path.insert(0, str(REPO / "tools" / "ui_mock"))
 from panel import Panel, H, W, write_sheet  # noqa: E402
 from test_12864 import test_screen  # noqa: E402
 import pager_12864 as mock  # noqa: E402
+import menu_12864 as menu_mock  # noqa: E402
+import clock_12864 as clock_mock  # noqa: E402
 
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
@@ -58,6 +69,9 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 SETUP_LINES = re.compile(r"WiFi:|network_prov|protocomm|security|wifi:state|disconnect|reason|Clock:", re.I)
 HELLO_S = 2.0
 READ_S = 30.0
+# The idle clock's backlight at each level (main/ui/ui.c), and the knob's LEDs by day
+CLOCK_LEVELS = [1, 2, 3, 6, 12, 22, 40, 74, 138, 255]
+KNOB_DAY = 0x0f
 
 
 class Unit:
@@ -265,14 +279,29 @@ class Gate2:
             rows = [(m["from"], m["text"], not m["read"]) for m in messages]
             focus = None if args["focus"] == "title" else int(args["focus"])
             return mock.list_view(self.faces, rows, focus=focus, first=int(args["first"]), joined=joined)
-        if kind == "settings":
-            return mock.settings_view(self.faces, wifi["network"], wifi["host"], wifi["address"], joined=joined)
+        focus = args.get("focus")
+        if kind == "menu":
+            return menu_mock.menu_view(None if focus == "title" else int(focus), wifi["network"], int(args["idle"]),
+                                       joined=joined)
+        if kind == "idle":
+            return menu_mock.idle_view(int(args["now"]), None if focus == "title" else int(focus), int(args["first"]),
+                                       joined=joined)
+        if kind == "wifi":
+            return menu_mock.wifi_view(args["state"], wifi["network"], wifi["address"], wifi["host"],
+                                       int(args["signal"]), focus, joined)
+        if kind == "about":
+            unit = wifi["host"].split(".")[0].removeprefix("om-")
+            return menu_mock.about_view(args["v"], unit, len(messages), 64, args["up"].replace("_", " "), focus,
+                                        joined=joined)
+        if kind == "clock":
+            date = "" if args["date"] == "-" else args["date"].replace("_", " ")
+            return clock_mock.clock_view(args["time"].replace("_", " "), date, int(args["new"]), joined,
+                                         level=int(args["bar"]) or None)
         if kind == "confirm":
-            return mock.confirm_view(self.faces, wifi["network"], joined=joined,
-                                     focus_setup=args["setup"] == "1")
+            return menu_mock.confirm_view(wifi["network"], args["setup"] == "1", joined)
         if kind == "setup":
-            return mock.setup_view(self.faces, wifi["setup"], wifi["pop"], failed=args["failed"] == "1",
-                                   qr=args.get("qr") == "1")
+            return menu_mock.setup_view(wifi["setup"], wifi["pop"], failed=args["failed"] == "1",
+                                        qr=args.get("qr") == "1")
         if kind == "read":
             m = by_id.get(int(args["id"]))
             if m is None:
@@ -305,6 +334,8 @@ class Gate2:
         self.unit.note(f"{label}: {what}: " + ("equal" if not wrong else f"{len(wrong)} px differ"))
         if wrong:
             self.fail(f"{label} ({what}): the snap differs from the mock at {len(wrong)} pixels, first {wrong[:5]}")
+        if what.startswith("clock"):              # shown as the negative glass shows it
+            snap, shown = clock_mock.glass(snap), clock_mock.glass(shown)
         self.pictures += [snap, shown]
         self.captions += [f"unit: {label}", "mock"]
         return what
@@ -328,6 +359,14 @@ class Gate2:
         return screen
 
     def run(self):
+        was = int(self.unit.state()["idle_after"])
+        self.unit.must("idle 0")
+        try:
+            return self.steps()
+        finally:
+            self.unit.must(f"idle {was}")
+
+    def steps(self):
         u = self.unit
         u.must("test 0")
         u.must("messages clear")
@@ -453,8 +492,9 @@ class Gate3(Gate2):
         except urllib.error.HTTPError as error:
             return error.code, error.headers, error.read()
 
-    def png_panel(self, data):
-        """The API's PNG as a Panel (ink where the PNG is dark), each chunk's CRC checked."""
+    def png_panel(self, data, bright=True):
+        """The API's PNG as a Panel (a 1 where the PNG is dark; on the negative glass, where it is light), each
+        chunk's CRC checked."""
         if data[:8] != b"\x89PNG\r\n\x1a\n":
             raise RuntimeError("the screen is not a PNG")
         at, idat = 8, b""
@@ -473,7 +513,8 @@ class Gate3(Gate2):
         for y in range(H):
             line = raw[y * stride + 1:(y + 1) * stride]
             for x in range(W):
-                panel.px[y][x] = not (line[x // 8] >> (7 - x % 8)) & 1
+                bit = (line[x // 8] >> (7 - x % 8)) & 1
+                panel.px[y][x] = bool(not bit if bright else bit)
         return panel
 
     def expect(self, label, status, want, body_has=None):
@@ -493,7 +534,7 @@ class Gate3(Gate2):
             time.sleep(0.5)
         return None
 
-    def run(self):
+    def steps(self):
         u = self.unit
         u.must("test 0")
         wifi = self.wait_joined(5)
@@ -566,7 +607,7 @@ class Gate3(Gate2):
         self.expect("17,000 bytes", self.http("POST", "/api/v1/messages", raw=b"x" * 17000), 413, "at most")
         self.wait_screen("read", 2 * HELLO_S + 2.0)
 
-        # The title, Settings, the confirmation (cancelled: a set-up needs the phone)
+        # The title, the menu, the Wi-Fi card, the confirmation (cancelled: a set-up needs the phone)
         u.must("press back")
         self.check("Back: the list at the newest", "list focus=0 ")
         u.must("press ccw")
@@ -575,16 +616,20 @@ class Gate3(Gate2):
         self.check("and down: the newest again", "list focus=0 ")
         u.must("press ccw")
         u.must("press click")
-        self.check("the title's click: Settings", "settings")
+        self.check("the title's click: the menu", "menu focus=0 ")
+        u.must("press click")
+        self.check("Wi-Fi: its card", "wifi focus=top ")
+        u.must("press cw")
         u.must("press click")
         self.check("Set up again? opens on Cancel", "confirm setup=0")
         u.must("press cw")
         self.check("turned to Set up", "confirm setup=1")
         u.must("press ccw")
         u.must("press click")
-        self.check("Cancel: Settings again", "settings")
+        self.check("Cancel: the card again", "wifi focus=button ")
         u.must("press back")
-        self.check("Back: the list at its title", "list focus=title ")
+        u.must("press back")
+        self.check("Back twice: the list at its title", "list focus=title ")
 
         # A restart: on the network again by itself
         u.restart()
@@ -606,6 +651,287 @@ class Gate3(Gate2):
         return self.failures
 
 
+class MenuGate(Gate2):
+    """ADR-002's menu: every page, each turn and click, against its mock; "Idle after" kept through a restart."""
+
+    def to_list_title(self):
+        """Back out of whatever is shown to the list, then up to its title."""
+        u = self.unit
+        u.must("test 0")
+        for _ in range(4):
+            u.must("press back")
+        u.must(f"press ccw {len(u.messages()) + 2}")
+        what = u.state()["screen"]
+        if not (what.startswith("list focus=title") or what.startswith("empty")):
+            self.fail(f"could not reach the list's title: the screen shows '{what}'")
+
+    def idle_after(self):
+        return int(self.unit.state()["screen"].split("idle=")[1].split()[0])
+
+    def choose_idle(self, index):
+        """From the menu at Idle after: its page, the choice at `index`, back to the menu."""
+        u = self.unit
+        u.must("press click")
+        now = int(u.state()["screen"].split("now=")[1].split()[0])
+        at = [s for s, _ in menu_mock.IDLE_CHOICES].index(now)
+        if index > at:
+            u.must(f"press cw {index - at}")
+        elif index < at:
+            u.must(f"press ccw {at - index}")
+        u.must("press click")
+
+    def run(self):
+        u = self.unit
+        self.to_list_title()
+        u.must("press click")
+        self.check("the title's click: the menu, on Wi-Fi", "menu focus=0 ")
+        u.must("press cw")
+        self.check("turned: Idle after", "menu focus=1 ")
+        u.must("press cw 2")
+        self.check("turned on: About, the last", "menu focus=2 ")
+        u.must("press ccw 3")
+        self.check("turned up past Wi-Fi: the title", "menu focus=title ")
+        u.must("press ccw")
+        self.check("and on up: still the title", "menu focus=title ")
+        u.must("press cw")
+
+        # Wi-Fi: its card, its button, the dialog cancelled, its title
+        u.must("press click")
+        self.check("Wi-Fi: its card", "wifi focus=top ")
+        u.must("press cw")
+        self.check("turned down: Set up again", "wifi focus=button ")
+        u.must("press click")
+        self.check("Set up again? opens on Cancel", "confirm setup=0 ")
+        u.must("press cw")
+        self.check("turned to Set up", "confirm setup=1 ")
+        u.must("press back")
+        self.check("Back: the card, Set up again focused", "wifi focus=button ")
+        u.must("press ccw 2")
+        self.check("turned up: the card's title", "wifi focus=title ")
+        u.must("press click")
+        self.check("the title's click: the menu on Wi-Fi", "menu focus=0 ")
+
+        # Idle after: its page, turned to its end, its title; a choice changed
+        u.must("press cw")
+        was = self.idle_after()
+        u.must("press click")
+        self.check("Idle after: its page", "idle focus=")
+        u.must("press cw 6")
+        self.check("turned to its end: Never", "idle focus=5 first=2 ")
+        u.must("press ccw 7")
+        self.check("turned up past the first: the title", "idle focus=title ")
+        u.must("press click")
+        self.check("the title's click: the menu, nothing changed", "menu focus=1 ")
+        if self.idle_after() != was:
+            self.fail(f"Idle after changed from {was} to {self.idle_after()} without a choice")
+        self.choose_idle(2)
+        self.check("5 min chosen", "menu focus=1 idle=300 ")
+
+        # About: its card and its title
+        u.must("press cw")
+        u.must("press click")
+        self.check("About", "about focus=top ")
+        u.must("press ccw")
+        self.check("turned up: About's title", "about focus=title ")
+        u.must("press click")
+        self.check("the title's click: the menu on About", "menu focus=2 ")
+        u.must("press click")
+        u.must("press back")
+        self.check("About, then Back: the menu on About", "menu focus=2 ")
+        u.must("press back")
+        self.check("Back: the list at its title", "list focus=title ")
+
+        # Kept through a restart, then set back
+        u.restart()
+        self.to_list_title()
+        u.must("press click")
+        u.must("press cw")
+        if self.idle_after() != 300:
+            self.fail(f"after a restart Idle after is {self.idle_after()} s, 300 was chosen")
+        else:
+            u.note("after a restart: Idle after 5 min, as chosen")
+        self.choose_idle([s for s, _ in menu_mock.IDLE_CHOICES].index(was))
+        self.check(f"set back to {was} s", f"menu focus=1 idle={was} ")
+        u.must("press back")
+
+        sheet = u.session / "menu.png"
+        save_panels(sheet, self.pictures, self.captions, columns=6)
+        u.note(f"snaps and mocks side by side: {sheet}")
+        return self.failures
+
+
+class IdleGate(Gate3):
+    """ADR-002's idle clock, timed and pressed, each screen against its mock. The unit must be on the PC's network."""
+
+    def leds(self):
+        state = self.unit.state()
+        return [int(v, 16) for v in state["leds"].split(",")]
+
+    def expect_leds(self, label, level):
+        want = CLOCK_LEVELS[level - 1]
+        knob = min(want, KNOB_DAY)
+        got = self.leds()
+        if got != [want * 0x010101, knob * 0x010101, knob * 0x010101]:
+            self.fail(f"{label}: LEDs {[f'{v:06x}' for v in got]}, expected backlight {want * 0x010101:06x}")
+            return False
+        return True
+
+    def to_list(self):
+        u = self.unit
+        u.must("test 0")
+        for _ in range(4):
+            u.must("press back")
+
+    def wait_clock(self, timeout):
+        """Seconds until the clock, polled; None when it did not come."""
+        start = time.monotonic()
+        while time.monotonic() - start < timeout:
+            if self.unit.state()["screen"].startswith("clock"):
+                return time.monotonic() - start
+            time.sleep(0.2)
+        return None
+
+    def run(self):
+        u = self.unit
+        start = u.state()
+        was_after, was_level = int(start["idle_after"]), int(start["level"])
+        try:
+            return self.steps()
+        finally:
+            u.must(f"idle {was_after}")
+            self.set_level(was_level)
+            self.to_list()
+
+    def set_level(self, level):
+        """The clock's level set by the knob, as a person would, and stored (the bar's 2 s waited out)."""
+        u = self.unit
+        if not u.state()["screen"].startswith("clock"):
+            u.must("idle")
+        now = int(u.state()["level"])
+        if level != now:
+            u.must(f"press {'cw' if level > now else 'ccw'} {abs(level - now)}")
+            time.sleep(2.5)
+
+    def steps(self):
+        u = self.unit
+        wifi = self.wait_joined(5)
+        if wifi is None:
+            self.fail(f"the unit is not on Wi-Fi ({u.wifi()['state']}): the API's PNG needs it")
+            return self.failures
+        self.address = wifi["address"]
+
+        # Idle after 30 s, timed from the last press
+        self.to_list()
+        u.must("idle 30")
+        u.must("press back")
+        after = self.wait_clock(40)
+        if after is None:
+            self.fail("Idle after 30 s: no clock in 40 s")
+            return self.failures
+        u.note(f"the clock came {after:.1f} s after the last press (Idle after 30 s)")
+        if not 29.5 <= after <= 31.5:
+            self.fail(f"the clock came after {after:.1f} s, expected 30")
+        self.check("idle: the clock", "clock ")
+        level = int(u.state()["level"])
+        self.expect_leds(f"idle at level {level}", level)
+
+        # The API's PNG: negative, as the glass shows it
+        code, headers, body = self.http("GET", "/api/v1/screen")
+        shown_what = headers.get("X-Screen", "") if code == 200 else ""
+        if not shown_what.startswith("clock"):
+            self.fail(f"GET /api/v1/screen while idle: {code} '{shown_what}'")
+        else:
+            panel = self.png_panel(body, bright=False)
+            shown = self.mock_of(shown_what, u.messages(), u.wifi())
+            wrong = differ(panel, shown)
+            u.note(f"GET /api/v1/screen: {shown_what}: " + ("equal" if not wrong else f"{len(wrong)} px differ"))
+            if wrong:
+                self.fail(f"the API's clock differs from its mock at {len(wrong)} pixels")
+            self.pictures += [clock_mock.glass(panel), clock_mock.glass(shown)]
+            self.captions += ["API: the clock", "mock"]
+
+        # Every level, down then up; a turn never wakes it
+        u.must("press ccw 10")
+        self.expect_leds("turned all the way down", 1)
+        self.check("turned down: level 1 shown", "clock ")
+        for want in range(2, 11):
+            u.must("press cw")
+            if int(u.state()["level"]) != want:
+                self.fail(f"a turn up: level {u.state()['level']}, expected {want}")
+            self.expect_leds(f"level {want}", want)
+        self.check("turned all the way up: level 10", "clock ")
+        u.must("press cw")
+        if int(u.state()["level"]) != 10:
+            self.fail("a turn past the top changed the level")
+        time.sleep(2.5)
+        self.check("2 s after the turn: the date again", "clock ")
+        if not u.state()["screen"].startswith("clock"):
+            self.fail("the turns woke the pager")
+
+        # A click wakes it to the list and opens nothing; the backlight full again
+        u.must("press click")
+        self.check("a click: awake, the list", "list focus=0 ")
+        if self.leds() != [0xffffff, 0x0f0f0f, 0x0f0f0f]:
+            self.fail(f"awake: LEDs {self.leds()}, expected the day's")
+        u.must("idle")
+        u.must("press back")
+        self.check("Back: awake, the list", "list focus=0 ")
+
+        # A level kept through a restart, with Idle after
+        self.set_level(4)
+        u.restart()
+        state = u.state()
+        if (int(state["level"]), int(state["idle_after"])) != (4, 30):
+            self.fail(f"after a restart: level {state['level']}, Idle after {state['idle_after']}; expected 4, 30")
+        else:
+            u.note("after a restart: level 4 and Idle after 30 s kept")
+        self.wait_joined(30)
+
+        # A post wakes it at full brightness; its message keeps its 30 s; then the clock again
+        u.must("idle")
+        if not self.expect_leds("idle again", 4):
+            pass
+        self.post("Claude", "ADR-002: the idle clock woke for this message.")
+        self.wait_screen("hello", 1.0)
+        if self.leds()[0] != 0xffffff:
+            self.fail(f"the hello at {self.leds()[0]:06x}, expected full brightness")
+        self.check("a post: awake, its hello", "hello")
+        read_at = None
+        list_at = None
+        start = time.monotonic()
+        while time.monotonic() - start < HELLO_S + READ_S + 5:
+            screen = u.state()["screen"]
+            if screen.startswith("read") and read_at is None:
+                read_at = time.monotonic()
+            if screen.startswith(("list", "clock")) and read_at is not None:
+                list_at = time.monotonic()
+                break
+            time.sleep(0.3)
+        if read_at is None or list_at is None or list_at - read_at < READ_S - 1:
+            self.fail("the message by itself did not keep its 30 s")
+        else:
+            u.note(f"the message shown by itself for {list_at - read_at:.1f} s")
+        after = self.wait_clock(5)
+        if after is None:
+            self.fail("after the message's 30 s (more than Idle after), no clock")
+        else:
+            self.check("then idle again, the message read", "clock ")
+
+        # Never: no clock in 65 s (longer than the default minute)
+        u.must("press click")
+        u.must("idle 0")
+        u.must("press back")
+        if self.wait_clock(65) is not None:
+            self.fail("Idle after Never: the clock came")
+        else:
+            u.note("Idle after Never: no clock in 65 s")
+
+        sheet = u.session / "idle.png"
+        save_panels(sheet, self.pictures, self.captions, columns=6)
+        u.note(f"snaps and mocks side by side: {sheet}")
+        return self.failures
+
+
 def run_setup(unit, seconds):
     """
     A set-up done by a person with the app, followed: the set-up screen compared once with its mock, the Wi-Fi
@@ -613,7 +939,7 @@ def run_setup(unit, seconds):
     after a set-up, or the time is up. Fails when the set-up screen differs from its mock, or no set-up ended joined.
     """
     gate = Gate2(unit)
-    unit.note(f"following a set-up for up to {seconds:.0f} s: start it on the unit (Settings, Set up Wi-Fi again)")
+    unit.note(f"following a set-up for up to {seconds:.0f} s: start it on the unit (Menu, Wi-Fi, Set up again)")
     seen_setup = False
     compared = False
     last_screen = None
@@ -669,6 +995,8 @@ def main():
     sub.add_parser("gate1")
     sub.add_parser("gate2")
     sub.add_parser("gate3")
+    sub.add_parser("menu")
+    sub.add_parser("idle")
     setup = sub.add_parser("setup")
     setup.add_argument("seconds", type=float)
     watch = sub.add_parser("watch")
@@ -702,6 +1030,10 @@ def main():
             failures = Gate3(unit).run()
         elif args.action == "gate2":
             failures = Gate2(unit).run()
+        elif args.action == "menu":
+            failures = MenuGate(unit).run()
+        elif args.action == "idle":
+            failures = IdleGate(unit).run()
         elif args.action == "watch":
             run_watch(unit, args.seconds)
     except Exception as error:  # noqa: BLE001 - any failure is the run's verdict

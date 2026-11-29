@@ -5,7 +5,6 @@
 #include "display.h"
 #include "figure.h"
 #include "font.h"
-#include "qrcode.h"
 #include "frame.h"
 #include "views.h"
 
@@ -150,16 +149,6 @@ void views_read(const uint32_t *from, size_t from_n, const char *time, const uin
 }
 
 
-// UTF-8 drawn with its right edge at `right` (Panel.text's align "right"), clipped to `width` with an ellipsis
-static int views_right(const font_t *font, int right, int base, const char *utf8, int width, bool lit, bool bold) {
-    uint32_t codes[64];
-    size_t n = views_utf8(utf8, codes, 64);
-    int w = text_clipped_width(font, codes, n, width, bold);
-    text_draw_clipped(font, right - w, base, codes, n, width, lit, bold);
-    return w;
-}
-
-
 // UTF-8 centred on the panel (Panel.text's align "center"), clipped to `width`
 static void views_centre_clipped(const font_t *font, int base, const char *utf8, int width) {
     uint32_t codes[64];
@@ -202,17 +191,6 @@ void views_list(const views_row_t *rows, size_t shown, size_t first, size_t focu
 }
 
 
-// The row at the bottom in reverse, its words dark: the one thing to do on the screen
-static void views_bottom_row(const char *label, bool more) {
-    int top = CONTENT_TOP + 3 * views_line_h;
-    frame_rect(0, top, DISPLAY_WIDTH, views_line_h, true);
-    text_draw_utf8(&font_body, more ? 6 : 1, top + views_ascent, label, false, false);
-    if (more) {
-        views_right(&font_body, DISPLAY_WIDTH - 3, top + views_ascent, ">", DISPLAY_WIDTH, false, false);
-    }
-}
-
-
 void views_empty(const char *host, bool joined) {
     frame_clear();
     uint32_t title[16];
@@ -227,116 +205,6 @@ void views_empty(const char *host, bool joined) {
     for (int idx = 0; idx < 2; idx += 1) {
         views_centre(&font_small, CONTENT_TOP + views_line_h + 9 + idx * 11, words[idx]);
     }
-}
-
-
-void views_settings(const char *network, const char *host, const char *address, bool joined) {
-    frame_clear();
-    uint32_t title[16];
-    size_t title_n = views_utf8("< Settings", title, 16);
-    views_band(title, title_n, "", joined, DISPLAY_WIDTH);
-    const char *keys[3] = {"Network", "Name", "Address"};
-    const char *values[3] = {network[0] ? network : "-", host, address[0] ? address : "-"};
-    for (int idx = 0; idx < 3; idx += 1) {
-        int base = CONTENT_TOP + idx * views_line_h + views_ascent;
-        int key_w = text_draw_utf8(&font_small, 1, base, keys[idx], true, false);
-        views_right(&font_body, DISPLAY_WIDTH - 2, base, values[idx], DISPLAY_WIDTH - 2 - (1 + key_w + 4), true,
-                    false);
-    }
-    views_bottom_row("Set up Wi-Fi again", false);
-}
-
-
-void views_confirm(const char *network, bool joined, bool focus_setup) {
-    frame_clear();
-    uint32_t title[16];
-    size_t title_n = views_utf8("Set up again?", title, 16);
-    views_band(title, title_n, "", joined, DISPLAY_WIDTH);
-    char leaves[48] = "Forgets the network";
-    if (network[0] != '\0') {
-        snprintf(leaves, sizeof(leaves), "Leaves %s", network);
-    }
-    views_centre_clipped(&font_small, CONTENT_TOP + 12, leaves, DISPLAY_WIDTH - 4);
-    views_centre(&font_small, CONTENT_TOP + 12 + 11, "and waits for the app");
-    int top = CONTENT_TOP + 3 * views_line_h;
-    int half = DISPLAY_WIDTH / 2;
-    const char *labels[2] = {"Cancel", "Set up"};
-    for (int idx = 0; idx < 2; idx += 1) {
-        bool focused = (idx == 1) == focus_setup;
-        int x0 = idx * half;
-        if (focused) {
-            frame_rect(x0, top, half, views_line_h, true);
-        }
-        uint32_t codes[16];
-        size_t n = views_utf8(labels[idx], codes, 16);
-        int w = text_width(&font_body, codes, n, false);
-        text_draw(&font_body, x0 + (half - w) / 2, top + views_ascent, codes, n, !focused, false, DISPLAY_WIDTH);
-    }
-}
-
-
-// The QR code's place (pager_12864.py's QR_X, QR_Y): one pixel a module, four modules of lit glass around it
-#define VIEWS_QR_X 4
-#define VIEWS_QR_Y 16
-#define VIEWS_QR_TEXT_X 42
-#define VIEWS_QR_VERSION_MAX 4          // 33 x 33: the set-up's 69 bytes at the lowest correction
-static bool views_qr_drawn;
-
-
-static void views_qr_draw(esp_qrcode_handle_t code) {
-    int size = esp_qrcode_get_size(code);
-    for (int y = 0; y < size; y += 1) {
-        for (int x = 0; x < size; x += 1) {
-            if (esp_qrcode_get_module(code, x, y)) {
-                frame_set(VIEWS_QR_X + x, VIEWS_QR_Y + y, true);
-            }
-        }
-    }
-    views_qr_drawn = true;
-}
-
-
-bool views_setup(const char *setup_name, const char *pop, bool failed) {
-    frame_clear();
-    uint32_t title[16];
-    size_t title_n = views_utf8("Set up Wi-Fi", title, 16);
-    views_band(title, title_n, failed ? "failed" : "", false, DISPLAY_WIDTH);
-
-    // The trial (ADR-001, the owner, 2026-11-23): the app's QR code at the left, the steps narrower beside it. The
-    // payload as Espressif's examples print it for the ESP provisioning apps
-    char payload[128];
-    snprintf(payload, sizeof(payload), "{\"ver\":\"v1\",\"name\":\"%s\",\"pop\":\"%s\",\"transport\":\"softap\"}",
-             setup_name, pop);
-    esp_qrcode_config_t config = {
-        .display_func = views_qr_draw,
-        .max_qrcode_version = VIEWS_QR_VERSION_MAX,
-        .qrcode_ecc_level = ESP_QRCODE_ECC_LOW,
-    };
-    views_qr_drawn = false;
-    if (esp_qrcode_generate(&config, payload) == ESP_OK && views_qr_drawn) {
-        const char *keys[3] = {"Join", "App", "PoP"};
-        const char *values[3] = {setup_name, "SoftAP Prov", pop};
-        for (int idx = 0; idx < 3; idx += 1) {
-            int base = CONTENT_TOP + idx * views_line_h + views_ascent + 2;
-            text_draw_utf8(&font_small, VIEWS_QR_TEXT_X, base, keys[idx], true, false);
-            views_right(&font_small, DISPLAY_WIDTH - 2, base, values[idx], DISPLAY_WIDTH * 4, true, idx != 1);
-        }
-        text_draw_utf8(&font_small, VIEWS_QR_TEXT_X, CONTENT_TOP + 3 * views_line_h + views_ascent + 1,
-                       "or scan the code", true, false);
-        return true;
-    }
-    // No code: the text alone, as before the trial
-    frame_clear();
-    views_band(title, title_n, failed ? "failed" : "", false, DISPLAY_WIDTH);
-    const char *keys[3] = {"1 Join", "2 App", "3 PoP"};
-    const char *values[3] = {setup_name, "ESP SoftAP Prov", pop};
-    for (int idx = 0; idx < 3; idx += 1) {
-        int base = CONTENT_TOP + idx * views_line_h + views_ascent + 2;
-        text_draw_utf8(&font_small, 1, base, keys[idx], true, false);
-        const font_t *font = idx == 1 ? &font_small : &font_body;
-        views_right(font, DISPLAY_WIDTH - 2, base, values[idx], DISPLAY_WIDTH * 4, true, idx != 1);
-    }
-    return false;
 }
 
 

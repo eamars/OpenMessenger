@@ -11,9 +11,13 @@
 // Made from fonts/*.bdf at build time (main/CMakeLists.txt, scripts/bdf2font.py)
 extern const uint8_t font_body_start[] asm("_binary_font_body_bin_start");
 extern const uint8_t font_small_start[] asm("_binary_font_small_bin_start");
+extern const uint8_t font_menu_start[] asm("_binary_font_menu_bin_start");
+extern const uint8_t font_menu_bold_start[] asm("_binary_font_menu_bold_bin_start");
 
 font_t font_body;
 font_t font_small;
+font_t font_menu;
+font_t font_menu_bold;
 
 
 static uint32_t font_u32(const uint8_t *at) {
@@ -40,6 +44,7 @@ static esp_err_t font_open(font_t *font, const uint8_t *blob, const char *name) 
     font->count = font_u32(blob + 4);
     font->index = blob + 8;
     font->bitmaps = font->index + (size_t) font->count * FONT_INDEX_ENTRY;
+    font->fallback = NULL;
     if (!font_glyph(font, '0', &font->zero)) {
         ESP_LOGE(TAG, "%s: no \"0\"", name);
         return ESP_ERR_INVALID_STATE;
@@ -54,6 +59,14 @@ esp_err_t font_init(void) {
     if (err == ESP_OK) {
         err = font_open(&font_small, font_small_start, "small");
     }
+    if (err == ESP_OK) {
+        err = font_open(&font_menu, font_menu_start, "menu");
+    }
+    if (err == ESP_OK) {
+        err = font_open(&font_menu_bold, font_menu_bold_start, "menu bold");
+    }
+    font_menu.fallback = &font_small;
+    font_menu_bold.fallback = &font_small;
     return err;
 }
 
@@ -74,6 +87,9 @@ bool font_glyph(const font_t *font, uint32_t code, font_glyph_t *glyph) {
         else {
             hi = mid;
         }
+    }
+    if (font->fallback != NULL && font_glyph(font->fallback, code, glyph)) {
+        return true;
     }
     *glyph = font->zero;
     glyph->bits = NULL;         // drawn as the box's outline

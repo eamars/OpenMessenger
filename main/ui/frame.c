@@ -10,6 +10,7 @@
 static uint8_t frame_rows[DISPLAY_FRAME_BYTES];
 static uint8_t frame_sent[DISPLAY_FRAME_BYTES];
 static char frame_what[FRAME_WHAT_MAX];
+static bool frame_bright = true;
 static SemaphoreHandle_t frame_lock;
 
 
@@ -89,11 +90,22 @@ void frame_flush(const char *what) {
 }
 
 
-void frame_copy(uint8_t *out, char *what) {
+void frame_set_glass(bool bright) {
+    display_invert(bright);
+    xSemaphoreTake(frame_lock, portMAX_DELAY);
+    frame_bright = bright;
+    xSemaphoreGive(frame_lock);
+}
+
+
+void frame_copy(uint8_t *out, char *what, bool *bright) {
     xSemaphoreTake(frame_lock, portMAX_DELAY);
     memcpy(out, frame_sent, sizeof(frame_sent));
     if (what != NULL) {
         memcpy(what, frame_what, FRAME_WHAT_MAX);
+    }
+    if (bright != NULL) {
+        *bright = frame_bright;
     }
     xSemaphoreGive(frame_lock);
 }

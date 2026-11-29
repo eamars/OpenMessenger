@@ -18,7 +18,7 @@
 // Rows of the list and lines of a message on a screen (Faces.lines)
 extern int views_lines;
 
-// The list's focus on its title (which opens Settings), not on a message
+// The list's focus on its title (which opens the menu), not on a message
 #define VIEWS_TITLE SIZE_MAX
 
 // What a row of the list shows
@@ -58,23 +58,6 @@ void views_list(const views_row_t *rows, size_t shown, size_t first, size_t focu
  * The list with nothing in it: where agents post (or that the unit is not on Wi-Fi), its title focused.
  */
 void views_empty(const char *host, bool joined);
-
-/**
- * Settings: the network, the unit's name and address ("" for none), and Set up Wi-Fi again, focused.
- */
-void views_settings(const char *network, const char *host, const char *address, bool joined);
-
-/**
- * Set up again, asked first: Cancel and Set up, one of them focused.
- */
-void views_confirm(const char *network, bool joined, bool focus_setup);
-
-/**
- * The set-up with the ESP SoftAP Prov app: the app's QR code (the trial), the unit's network, the app, the PoP.
- *
- * @return true when the QR code was drawn; false, the text alone.
- */
-bool views_setup(const char *setup_name, const char *pop, bool failed);
 
 /**
  * A step of the hello: Claude-chan at her height and pose, the bubble with the sender's name when `words`.
