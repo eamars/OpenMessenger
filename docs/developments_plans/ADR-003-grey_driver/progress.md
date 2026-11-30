@@ -73,3 +73,32 @@ The first version laid out the frames bit by bit and was built at -Og: a present
 **Waits for the owner at the glass** (no one saw the glass today): that the photo and the pan look as they did in the probes, and the calibration page used with the knob. `venv\Scripts\python tools\grey_probe\grey_photo.py COM15 <picture.txt> 30` shows the photo; `anim_send.py COM15 run "demo 30 clip bayer 24"` the pan once sent; Display in the menu the calibration.
 
 The unit's 11 messages before `gate2` erased them are kept in `logs/messages_before_adr003.txt` (not tracked).
+
+## Gate 2: every screen on LVGL, OpenTrickler's menu system (2026-12-01)
+
+**Built,** in two steps, each proven on the unit and committed:
+1. **LVGL 9.6.0** (the component manager's `lvgl/lvgl`, as OpenTrickler's submodule) in L8, drawing straight into the driver's framebuffer, its flush a present (`components/mini12864`, `mini12864_lvgl.h`). LVGL reads the font blobs the screens already used, through a font of its own kind (`ui/frame.c`): no second conversion, the Chinese face once. The screens keep their code: each drawing call (`frame_rect`, `frame_bits`, `text_draw`) is an LVGL object, a box, an A1 image or a label. A screen's calls are listed and laid against the last screen's item by item, so unchanged objects stay and LVGL draws again only what changed; a screen drawn again unchanged costs no drawing.
+2. **OpenTrickler's menu system** in `components/menu12864`, nothing of the pager in it: its navigator (pages of rows, a stack, the four keys, a screen model; OpenTrickler's own pages, jobs, editor and settings left there) and its LVGL view in the menu's grid. The pager's menu is page tables (`ui/pages.c`); `ui/menu.c` is gone, and with it the `espressif/qrcode` dependency (the view uses LVGL's copy of Nayuki's encoder, as OpenTrickler's).
+
+The driver's calibration page and the demos still write the framebuffer themselves (`frame_present()`), then have LVGL draw its whole screen again.
+
+**How it differs from the ADR's words, and why:**
+- **Wrapping stays ours, as planned; so does the screens' immediate drawing.** The pager's screens were not rewritten as LVGL object trees by hand: their drawing calls make the objects, so each screen keeps its mock-up's layout by construction, and the list's diff gives LVGL's partial redraw.
+- **Where the pager's mock-ups and OpenTrickler's view differ, the mock-ups won** (the screens are compared with them pixel for pixel): a value too wide is cut with an ellipsis (OpenTrickler wraps it), the set-up's code page keeps its own layout, a click on notes before their end does nothing. Listed in the component's README.
+- **The firmware is now built at -O2, the CPU at 240 MHz with a 32 KB instruction cache**, and LVGL on the C library's string functions, as the Open Weapon Mount Computer has them (the owner pointed to it). Measured, below. A 64 KB data cache as well left Wi-Fi without its internal RAM at the start (`ESP_ERR_NO_MEM`, a restart loop); it is 32 KB.
+- **A first configure after deleting `sdkconfig` does not add LVGL to the driver's requirements** (the component manager reads `CONFIG_MINI12864_LVGL` before Kconfig has made it): `idf.py reconfigure` twice. Found, not fixed: the rule is ESP-IDF's own mechanism.
+
+**Measured on the unit** (`display`'s `@lvgl` line):
+
+| | 160 MHz, -Og, 16 KB I-cache, every object made again | 240 MHz, 32 KB I-cache | and the screen's list diffed, -O2, as the OWMC |
+|---|---|---|---|
+| The list, a turn: objects made | 24 ms | 7.5 ms | 3.4 ms (7 of 18 objects made again) |
+| The list, a turn: LVGL's drawing | 34 ms | 10 ms | 6 ms (layout 2.2, render 3.9) |
+| The test screen, a turn | 5 + 7 ms | 2.4 + 3.2 ms | 1.2 + 3.2 ms |
+| A screen drawn again unchanged | as a turn | as a turn | 0.2 ms, nothing drawn |
+
+The first build drew a screen in some 60 ms; 100 presses queued at once (`gate2`'s scroll through a 2,000-byte message) kept the UI task busy past the watchdog's 5 s. The font adapter's own share is small (55 glyphs a screen, 0.45 ms). LVGL's heap held 14.7 KB at most of its 32 KB through `menu`, `gate3` and `idle`; internal RAM after the start: 47 KB free.
+
+**Proven:** `gate1`, `gate2`, `gate3`, `menu`, `idle` and `demos` pass, every screen drawn by LVGL equal to its mock pixel for pixel; after step 2, `menu`, `gate1`, `gate3` and `idle` again. The ray caster still holds 60 frames a second.
+
+**Not run on the unit:** the set-up's code page. Showing it means `wifi reset`, which forgets the network until the owner sets it up again with a phone. Its drawing is the same geometry as before and the same encoder (Nayuki's) with the same settings; it waits for the next set-up (`rc_run.py setup`, a person at the phone).
