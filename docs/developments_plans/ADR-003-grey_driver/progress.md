@@ -138,3 +138,5 @@ Everything the gates could check is checked; what is left is for an eye at the g
 2. The set-up's code page, with a phone: `rc_run.py --port COM15 setup 300` started, then Menu, Wi-Fi, Set up again, and the app scanning the code from the glass.
 
 The owner's verdicts go here; a "looks wrong" goes back to its gate.
+
+**Merged into master while Open (2026-12-01, the owner's word):** the next plan, ADR-004, is built on this one, and the owner's look comes while it is in development. All three gates were merged as they stand (a fast-forward, `master` at `adr-003-grey-driver`); the branch is kept. A change the look asks for is made on `adr-003-grey-driver`, proven, and merged into master again; ADR-004's branch then takes it from master. ADR-003 is closed (Built, here, in its README and the index) on that branch once the look passes, and that closing is merged too.
