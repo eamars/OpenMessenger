@@ -24,6 +24,7 @@
 #include "esp_timer.h"
 
 #include "frame.h"
+#include "menu_view.h"
 #include "mini12864_lvgl.h"
 
 #define TAG "Frame"
@@ -76,6 +77,8 @@ static size_t frame_font_count;
 
 static lv_display_t *frame_display;
 static lv_obj_t *frame_screen;
+// The items' objects, in a layer of their own over the screen: the menu's view has its own
+static lv_obj_t *frame_layer;
 // The screen shown and the one being drawn, in PSRAM (some 16 KB each)
 static frame_list_t *frame_shown;
 static frame_list_t *frame_drawn;
@@ -184,7 +187,7 @@ static const void *frame_font_bitmap(lv_font_glyph_dsc_t *dsc, lv_draw_buf_t *bu
 
 
 // LVGL's font for a blob: its line from the highest glyph's top to the lowest's foot, so nothing is clipped
-static const lv_font_t *frame_lv_font(const font_t *source, bool strike) {
+const lv_font_t *frame_lv_font(const font_t *source, bool strike) {
     for (size_t idx = 0; idx < frame_font_count; idx += 1) {
         if (frame_fonts[idx].source == source && frame_fonts[idx].strike == strike) {
             return &frame_fonts[idx].font;
@@ -271,7 +274,7 @@ static lv_obj_t *frame_make(const frame_list_t *list, const frame_item_t *item) 
     const uint8_t *data = list->data + item->at;
     lv_color_t colour = item->lit ? lv_color_black() : lv_color_white();
     if (item->kind == FRAME_RECT || item->kind == FRAME_OUTLINE) {
-        lv_obj_t *box = lv_obj_create(frame_screen);
+        lv_obj_t *box = lv_obj_create(frame_layer);
         lv_obj_remove_style_all(box);
         lv_obj_set_pos(box, item->x, item->y);
         lv_obj_set_size(box, item->w, item->h);
@@ -302,7 +305,7 @@ static lv_obj_t *frame_make(const frame_list_t *list, const frame_item_t *item) 
         image->header.stride = (uint32_t) (item->w + 7) / 8;
         image->data_size = item->len;
         image->data = (const uint8_t *) (image + 1);
-        lv_obj_t *obj = lv_image_create(frame_screen);
+        lv_obj_t *obj = lv_image_create(frame_layer);
         lv_obj_add_event_cb(obj, frame_free_image, LV_EVENT_DELETE, image);
         lv_image_set_src(obj, image);
         lv_obj_set_pos(obj, item->x, item->y);
@@ -314,7 +317,7 @@ static lv_obj_t *frame_make(const frame_list_t *list, const frame_item_t *item) 
     memcpy(text, data, item->len);
     text[item->len] = '\0';
     const lv_font_t *font = frame_lv_font(item->font, item->bold);
-    lv_obj_t *label = lv_label_create(frame_screen);
+    lv_obj_t *label = lv_label_create(frame_layer);
     lv_obj_remove_style_all(label);
     lv_obj_add_event_cb(label, frame_label_margin, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
     lv_obj_set_style_text_font(label, font, 0);
@@ -438,6 +441,11 @@ esp_err_t frame_init(void) {
     lv_obj_set_style_bg_color(frame_screen, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(frame_screen, LV_OPA_COVER, 0);
     lv_obj_set_scrollable(frame_screen, false);
+    frame_layer = lv_obj_create(frame_screen);
+    lv_obj_remove_style_all(frame_layer);
+    lv_obj_set_pos(frame_layer, 0, 0);
+    lv_obj_set_size(frame_layer, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    lv_obj_set_scrollable(frame_layer, false);
     frame_dots_reset();
     return ESP_OK;
 }
@@ -445,6 +453,8 @@ esp_err_t frame_init(void) {
 
 void frame_clear(void) {
     frame_cleared_at = esp_timer_get_time();
+    // A screen of the frame's own: the menu's view is hidden until a page draws it again (pages.c)
+    menu_view_hide();
     frame_dots_reset();
     frame_drawn->count = 0;
     frame_drawn->used = 0;
@@ -645,4 +655,9 @@ void frame_times(frame_times_t *times) {
     xSemaphoreTake(frame_lock, portMAX_DELAY);
     *times = frame_times_now;
     xSemaphoreGive(frame_lock);
+}
+
+
+lv_obj_t *frame_lvgl_screen(void) {
+    return frame_screen;
 }

@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "lvgl.h"
 
 #include "display.h"
 #include "font.h"
@@ -112,5 +113,13 @@ typedef struct {
 } frame_times_t;
 
 void frame_times(frame_times_t *times);
+
+/**
+ * LVGL's font for one of ours: the blob as it is, or struck twice (bold). Made once, kept.
+ */
+const lv_font_t *frame_lv_font(const font_t *source, bool strike);
+
+// LVGL's screen, for the menu's view (pages.c) to put its objects on
+lv_obj_t *frame_lvgl_screen(void);
 
 #endif  // FRAME_H_

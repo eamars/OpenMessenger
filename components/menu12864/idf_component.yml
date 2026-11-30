@@ -1,0 +1,10 @@
+# OpenTrickler's menu system for the mini 12864 (ADR-003). Not published: an importer copies the folder (README.md).
+version: "0.1.0"
+description: "A menu's navigator (pages of rows, a stack, four keys, a screen model) and its LVGL view on 128 x 64, after OpenTrickler's"
+license: "GPL-3.0-only"
+dependencies:
+  idf:
+    version: ">=5.0"
+  lvgl/lvgl:
+    version: ">=9.6.0,<10"
+    require: public

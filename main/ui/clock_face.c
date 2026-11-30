@@ -6,7 +6,7 @@
 #include "display.h"
 #include "font.h"
 #include "frame.h"
-#include "menu.h"
+#include "pages.h"
 #include "text.h"
 
 // The digits and the line under them (clock_12864.py)
@@ -94,7 +94,7 @@ static void clock_face_under(const char *date, size_t unread, bool joined, int l
     int right = DISPLAY_WIDTH - 2;
     if (joined) {
         text_draw_utf8(&font_menu, 2, UNDER_BASE, date, true, false);
-        menu_icon_bars(DISPLAY_WIDTH - 12, UNDER_BASE - 7);
+        pages_icon_bars(DISPLAY_WIDTH - 12, UNDER_BASE - 7);
         right = DISPLAY_WIDTH - 16;
     }
     else {

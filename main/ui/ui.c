@@ -41,8 +41,8 @@
 #include "frame.h"
 #include "grey_demo.h"
 #include "knob.h"
-#include "menu.h"
 #include "message_store.h"
+#include "pages.h"
 #include "mini12864.h"
 #include "mini12864_calibrate.h"
 #include "text.h"
@@ -69,12 +69,8 @@ typedef enum {
     UI_HELLO,
     UI_READ,
     UI_TEST,
-    UI_MENU,
-    UI_IDLE_PAGE,       // "Idle after"'s choice
-    UI_WIFI_CARD,
-    UI_CONFIRM,
-    UI_SETUP,
-    UI_ABOUT,
+    UI_MENU,            // the menu's pages (pages.c), on OpenTrickler's menu system
+    UI_SETUP,           // the set-up's page, by itself
     UI_CLOCK,           // idle
     UI_DISPLAY,         // the driver's calibration page
 } ui_screen_t;
@@ -129,14 +125,8 @@ static size_t ui_list_first;
 // Wi-Fi as last drawn
 static wifi_status_t ui_wifi;
 
-// The stored settings, and each menu page's focus (MENU_TITLE or MENU_CARD_TITLE: its "<" title)
+// The stored settings
 static ui_settings_t ui_settings;
-static int ui_menu_focus;
-static int ui_choice_focus;
-static int ui_choice_first;
-static menu_card_focus_t ui_card_focus;
-static menu_card_focus_t ui_about_focus;
-static bool ui_confirm_setup;
 
 // The idle clock (ADR-002): the backlight's white at each of its levels, each about 1.8 times the last (the eye sees
 // ratios); the brightness shown under the time for 2 s after a turn, stored when it goes
@@ -253,80 +243,6 @@ static void ui_draw_list(void) {
     }
     snprintf(what, sizeof(what), "list focus=%s first=%u joined=%d", focus, (unsigned) ui_list_first,
              ui_joined() ? 1 : 0);
-    frame_flush(what);
-}
-
-
-// A page's focus in `what`: "title", or the row's number
-static const char *ui_focus_word(int focus, char *out, size_t size) {
-    if (focus == MENU_TITLE) {
-        return "title";
-    }
-    snprintf(out, size, "%d", focus);
-    return out;
-}
-
-
-static const char *ui_card_word(menu_card_focus_t focus) {
-    static const char *const words[] = {"title", "top", "button"};
-    return words[focus];
-}
-
-
-static void ui_draw_menu(void) {
-    menu_draw_menu(ui_menu_focus, ui_wifi.network, ui_settings.idle_after_s, ui_joined());
-    char what[FRAME_WHAT_MAX];
-    char focus[8];
-    snprintf(what, sizeof(what), "menu focus=%s idle=%lu joined=%d", ui_focus_word(ui_menu_focus, focus, sizeof(focus)),
-             (unsigned long) ui_settings.idle_after_s, ui_joined() ? 1 : 0);
-    frame_flush(what);
-}
-
-
-static void ui_draw_idle_page(void) {
-    menu_draw_idle(ui_settings.idle_after_s, ui_choice_focus, ui_choice_first, ui_joined());
-    char what[FRAME_WHAT_MAX];
-    char focus[8];
-    snprintf(what, sizeof(what), "idle focus=%s first=%d now=%lu joined=%d",
-             ui_focus_word(ui_choice_focus, focus, sizeof(focus)), ui_choice_first,
-             (unsigned long) ui_settings.idle_after_s, ui_joined() ? 1 : 0);
-    frame_flush(what);
-}
-
-
-static void ui_draw_wifi_card(void) {
-    int signal = wifi_signal();
-    const char *state = wifi_state_name(ui_wifi.state);
-    menu_draw_wifi(state, ui_wifi.network, ui_wifi.address, ui_wifi.host, signal, ui_card_focus, ui_joined());
-    char what[FRAME_WHAT_MAX];
-    snprintf(what, sizeof(what), "wifi focus=%s state=%s signal=%d joined=%d", ui_card_word(ui_card_focus), state,
-             signal, ui_joined() ? 1 : 0);
-    frame_flush(what);
-}
-
-
-// About's words change with the minute: drawn again each tick, sent only when a page changed
-static void ui_draw_about(void) {
-    char up[24];
-    menu_uptime_words(esp_timer_get_time() / 1000000, up, sizeof(up));
-    char unit[8] = "";
-    sscanf(ui_wifi.host, "om-%7[^.]", unit);
-    const char *version = esp_app_get_description()->version;
-    menu_draw_about(version, unit, message_store_count(), MESSAGE_SLOTS, up, ui_about_focus, ui_joined());
-    for (char *c = up; *c != '\0'; c += 1) {
-        *c = *c == ' ' ? '_' : *c;
-    }
-    char what[FRAME_WHAT_MAX];
-    snprintf(what, sizeof(what), "about focus=%s v=%s up=%s joined=%d", ui_card_word(ui_about_focus), version, up,
-             ui_joined() ? 1 : 0);
-    frame_flush(what);
-}
-
-
-static void ui_draw_confirm(void) {
-    menu_draw_confirm(ui_wifi.network, ui_confirm_setup, ui_joined());
-    char what[FRAME_WHAT_MAX];
-    snprintf(what, sizeof(what), "confirm setup=%d joined=%d", ui_confirm_setup ? 1 : 0, ui_joined() ? 1 : 0);
     frame_flush(what);
 }
 
@@ -459,15 +375,6 @@ static bool ui_idle_due(TickType_t now) {
 }
 
 
-static void ui_draw_setup(void) {
-    bool failed = ui_wifi.state == WIFI_SETUP_FAILED;
-    bool qr = menu_draw_setup(ui_wifi.setup_name, ui_wifi.pop, failed);
-    char what[FRAME_WHAT_MAX];
-    snprintf(what, sizeof(what), "setup failed=%d qr=%d", failed ? 1 : 0, qr ? 1 : 0);
-    frame_flush(what);
-}
-
-
 // The rule's length: the share of the 30 s left, as the mock rounds it; the whole rule when opened from the list
 static int ui_read_rule(void) {
     if (ui_read_from_list) {
@@ -581,134 +488,66 @@ static void ui_after_hello(void) {
 }
 
 
-static void ui_show_menu(int focus) {
+// The menu's pages drawn, the menu opened afresh when `open`
+static void ui_show_menu(bool open) {
     ui_screen = UI_MENU;
-    ui_menu_focus = focus;
-    ui_draw_menu();
-}
-
-
-// The menu's Wi-Fi: the set-up while the unit waits for the app, else its card
-static void ui_show_wifi_card(menu_card_focus_t focus) {
-    if (ui_setting_up(ui_wifi.state)) {
-        ui_screen = UI_SETUP;
-        ui_draw_setup();
-        return;
+    if (open) {
+        pages_open_menu();
     }
-    ui_screen = UI_WIFI_CARD;
-    ui_card_focus = focus;
-    ui_draw_wifi_card();
+    pages_draw();
 }
 
 
-// "Idle after"'s page: the focus on the stored choice, shown
-static void ui_show_idle_page(void) {
-    int now = menu_idle_index(ui_settings.idle_after_s);
-    ui_screen = UI_IDLE_PAGE;
-    ui_choice_focus = now >= 0 ? now : 0;
-    ui_choice_first = ui_choice_focus < MENU_LIST_ROWS ? 0 : ui_choice_focus - MENU_LIST_ROWS + 1;
-    ui_draw_idle_page();
+// The set-up's page by itself: whenever the unit waits for the app
+static void ui_show_setup(void) {
+    ui_screen = UI_SETUP;
+    pages_open_setup();
+    pages_draw();
 }
 
 
-// A turn on a page of rows: up past the first focuses its title, down stops at the last. Returns the new focus
-static int ui_turn(int focus, int rows, knob_event_t event) {
-    if (event == KNOB_CW) {
-        return focus + 1 < rows ? focus + 1 : focus;
-    }
-    return focus == MENU_TITLE ? MENU_TITLE : focus - 1;
+// The pages' calls on the UI
+static uint32_t ui_pages_idle_after(void) {
+    return ui_settings.idle_after_s;
 }
 
 
-// A turn on a card: its title, its top, its button when it has one
-static menu_card_focus_t ui_card_turn(menu_card_focus_t focus, bool button, knob_event_t event) {
-    menu_card_focus_t last = button ? MENU_CARD_BUTTON : MENU_CARD_TOP;
-    if (event == KNOB_CW) {
-        return focus < last ? (menu_card_focus_t) (focus + 1) : focus;
-    }
-    return focus > MENU_CARD_TITLE ? (menu_card_focus_t) (focus - 1) : focus;
+static void ui_pages_choose_idle_after(uint32_t seconds) {
+    ui_settings.idle_after_s = seconds;
+    ui_settings_save(&ui_settings);
 }
+
+
+static void ui_pages_open_display(void) {
+    ui_screen = UI_DISPLAY;
+    mini12864_calibrate_begin(&ui_calibrate_words);
+    ui_draw_display();
+}
+
+
+static void ui_pages_open_setup(void) {
+    ui_show_setup();
+}
+
+
+static const pages_ui_t ui_pages = {
+    .idle_after = ui_pages_idle_after,
+    .choose_idle_after = ui_pages_choose_idle_after,
+    .open_display = ui_pages_open_display,
+    .open_setup = ui_pages_open_setup,
+};
 
 
 static void ui_take_menu_knob(knob_event_t event) {
-    bool turn = event == KNOB_CW || event == KNOB_CCW;
     switch (ui_screen) {
         case UI_MENU:
-            if (turn) {
-                ui_menu_focus = ui_turn(ui_menu_focus, MENU_ROWS, event);
-                ui_draw_menu();
-            }
-            else if (event == KNOB_BACK || ui_menu_focus == MENU_TITLE) {
+        case UI_SETUP:
+            if (!pages_key(event)) {
                 ui_show_list(VIEWS_TITLE);
             }
-            else if (ui_menu_focus == MENU_ROW_WIFI) {
-                ui_show_wifi_card(MENU_CARD_TOP);
-            }
-            else if (ui_menu_focus == MENU_ROW_IDLE) {
-                ui_show_idle_page();
-            }
-            else if (ui_menu_focus == MENU_ROW_DISPLAY) {
-                ui_screen = UI_DISPLAY;
-                mini12864_calibrate_begin(&ui_calibrate_words);
-                ui_draw_display();
-            }
-            else {
-                ui_screen = UI_ABOUT;
-                ui_about_focus = MENU_CARD_TOP;
-                ui_draw_about();
-            }
-            break;
-        case UI_IDLE_PAGE:
-            if (turn) {
-                ui_choice_focus = ui_turn(ui_choice_focus, MENU_IDLE_CHOICES, event);
-                if (ui_choice_focus != MENU_TITLE && ui_choice_focus < ui_choice_first) {
-                    ui_choice_first = ui_choice_focus;
-                }
-                if (ui_choice_focus >= ui_choice_first + MENU_LIST_ROWS) {
-                    ui_choice_first = ui_choice_focus - MENU_LIST_ROWS + 1;
-                }
-                ui_draw_idle_page();
-                break;
-            }
-            if (event == KNOB_CLICK && ui_choice_focus != MENU_TITLE) {
-                ui_settings.idle_after_s = menu_idle_seconds(ui_choice_focus);
-                ui_settings_save(&ui_settings);
-            }
-            ui_show_menu(MENU_ROW_IDLE);
-            break;
-        case UI_WIFI_CARD:
-            if (turn) {
-                ui_card_focus = ui_card_turn(ui_card_focus, true, event);
-                ui_draw_wifi_card();
-            }
-            else if (event == KNOB_BACK || ui_card_focus == MENU_CARD_TITLE) {
-                ui_show_menu(MENU_ROW_WIFI);
-            }
-            else if (ui_card_focus == MENU_CARD_BUTTON) {
-                ui_screen = UI_CONFIRM;
-                ui_confirm_setup = false;       // it opens on Cancel
-                ui_draw_confirm();
-            }
-            break;
-        case UI_CONFIRM:
-            if (turn) {
-                ui_confirm_setup = event == KNOB_CW;
-                ui_draw_confirm();
-                break;
-            }
-            if (event == KNOB_CLICK && ui_confirm_setup) {
-                // The set-up screen follows when the service starts waiting for the app
-                wifi_request_setup();
-            }
-            ui_show_wifi_card(MENU_CARD_BUTTON);
-            break;
-        case UI_ABOUT:
-            if (turn) {
-                ui_about_focus = ui_card_turn(ui_about_focus, false, event);
-                ui_draw_about();
-            }
-            else if (event == KNOB_BACK || ui_about_focus == MENU_CARD_TITLE) {
-                ui_show_menu(MENU_ROW_ABOUT);
+            else if (ui_screen == UI_MENU || ui_screen == UI_SETUP) {
+                // A page's action may have left the menu (Display, the set-up)
+                pages_draw();
             }
             break;
         case UI_DISPLAY: {
@@ -726,7 +565,7 @@ static void ui_take_menu_knob(knob_event_t event) {
                 mini12864_get_settings(&settings);
                 display_settings_save(&settings);
             }
-            ui_show_menu(MENU_ROW_DISPLAY);
+            ui_show_menu(false);
             break;
         }
         default:
@@ -799,17 +638,9 @@ static void ui_take_knob(knob_event_t event) {
             break;
         }
         case UI_MENU:
-        case UI_IDLE_PAGE:
-        case UI_WIFI_CARD:
-        case UI_CONFIRM:
-        case UI_ABOUT:
+        case UI_SETUP:
         case UI_DISPLAY:
             ui_take_menu_knob(event);
-            break;
-        case UI_SETUP:
-            if (event == KNOB_CLICK || event == KNOB_BACK) {
-                ui_show_list(VIEWS_TITLE);
-            }
             break;
         case UI_LIST:
         default: {
@@ -824,7 +655,7 @@ static void ui_take_knob(knob_event_t event) {
             }
             else if (event == KNOB_CLICK) {
                 if (title) {
-                    ui_show_menu(MENU_ROW_WIFI);
+                    ui_show_menu(true);
                 }
                 else {
                     ui_show_read(ui_list_focus, true);
@@ -867,8 +698,7 @@ static void ui_take_wifi(void) {
     }
     bool quiet = ui_screen != UI_HELLO && ui_screen != UI_READ && ui_screen != UI_TEST;
     if (ui_setting_up(ui_wifi.state) && quiet && (!ui_setting_up(was) || ui_screen == UI_SETUP)) {
-        ui_screen = UI_SETUP;
-        ui_draw_setup();
+        ui_show_setup();
         return;
     }
     if (ui_screen == UI_SETUP && !ui_setting_up(ui_wifi.state)) {
@@ -890,19 +720,8 @@ static void ui_redraw(void) {
             ui_draw_list();
             break;
         case UI_MENU:
-            ui_draw_menu();
-            break;
-        case UI_IDLE_PAGE:
-            ui_draw_idle_page();
-            break;
-        case UI_WIFI_CARD:
-            ui_draw_wifi_card();
-            break;
-        case UI_CONFIRM:
-            ui_draw_confirm();
-            break;
-        case UI_ABOUT:
-            ui_draw_about();
+        case UI_SETUP:
+            pages_draw();
             break;
         case UI_READ:
             ui_draw_read();
@@ -915,9 +734,6 @@ static void ui_redraw(void) {
             break;
         case UI_HELLO:
             ui_draw_hello();
-            break;
-        case UI_SETUP:
-            ui_draw_setup();
             break;
         case UI_TEST:
             ui_draw_test();
@@ -941,8 +757,9 @@ static void ui_tick(void) {
             ui_draw_hello();
         }
     }
-    else if (ui_screen == UI_ABOUT) {
-        ui_draw_about();
+    else if (ui_screen == UI_MENU) {
+        // About's minutes: a page drawn again unchanged costs a compare
+        pages_draw();
     }
     else if (ui_screen == UI_CLOCK) {
         if (ui_clock_bar && (int32_t) (ui_clock_bar_until - now) <= 0) {
@@ -1040,7 +857,7 @@ static void ui_take_requests(void) {
         ui_settings_save(&ui_settings);
         ui_touched_at = xTaskGetTickCount();
         if (ui_screen == UI_MENU) {
-            ui_draw_menu();
+            pages_draw();
         }
     }
     if (ui_demo_seconds > 0) {
@@ -1093,13 +910,13 @@ esp_err_t ui_start(bool flipped) {
     ESP_RETURN_ON_ERROR(figure_init(), TAG, "the figure");
     ESP_RETURN_ON_ERROR(font_init(), TAG, "the fonts");
     ESP_RETURN_ON_ERROR(views_init(), TAG, "the grid");
-    ESP_RETURN_ON_ERROR(menu_init(), TAG, "the menu's grid");
     ui_settings_load(&ui_settings);
     ESP_RETURN_ON_FALSE(views_lines <= UI_LINES_MAX, ESP_ERR_INVALID_SIZE, TAG, "%d lines a screen", views_lines);
     mini12864_settings_t display;
     display_settings_load(&display);
     ESP_RETURN_ON_ERROR(display_init(&display, flipped), TAG, "the panel");
     ESP_RETURN_ON_ERROR(frame_init(), TAG, "LVGL");
+    ESP_RETURN_ON_ERROR(pages_init(&ui_pages), TAG, "the menu's pages");
     frame_set_glass(APP_DISPLAY_BRIGHT);
     ui_queue = xQueueCreate(UI_QUEUE_LENGTH, sizeof(uint32_t));
     ESP_RETURN_ON_FALSE(ui_queue != NULL, ESP_ERR_NO_MEM, TAG, "queue");
@@ -1150,7 +967,7 @@ void ui_request_idle(void) {
 
 
 bool ui_request_idle_after(uint32_t seconds) {
-    if (menu_idle_index(seconds) < 0) {
+    if (pages_idle_index(seconds) < 0) {
         return false;
     }
     ui_idle_after_request = (int32_t) seconds;

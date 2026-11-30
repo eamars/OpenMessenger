@@ -26,7 +26,7 @@ set(ALL_DEPS
 idf_component_register(
     SRCS ${SRC_FILES}
     INCLUDE_DIRS ${MAIN_INCLUDE_DIRS}
-    REQUIRES ${ALL_DEPS} mini12864
+    REQUIRES ${ALL_DEPS} mini12864 menu12864
     # Claude-chan, read as text at the start (ui/figure.c); the mock-ups read the same file
     EMBED_TXTFILES "../fonts/claude_chan.txt")
 

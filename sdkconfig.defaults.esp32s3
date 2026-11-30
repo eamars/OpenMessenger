@@ -28,6 +28,8 @@ CONFIG_LV_COLOR_FORMAT_L8=y
 CONFIG_LV_MEM_SIZE=32768
 CONFIG_LV_USE_THEME_DEFAULT=n
 CONFIG_LV_DRAW_SW_COMPLEX=n
+# The set-up's QR code (components/menu12864): LVGL's copy of Nayuki's encoder, as OpenTrickler's view
+CONFIG_LV_USE_QRCODE=y
 # LVGL's code is larger than the instruction cache: a screen took 5 to 25 ms to make and draw at 160 MHz with 16 KB of
 # instruction cache. The instruction cache at its largest and the CPU at its fastest (ADR-003, gate 2; measured in
 # progress.md). A data cache of 64 KB too left Wi-Fi without the internal RAM it starts with

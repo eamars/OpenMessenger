@@ -13,7 +13,7 @@
 #define UI_SETTINGS_LEVELS 10
 
 typedef struct {
-    uint32_t idle_after_s;      // the pager goes idle after this long untouched; 0 never (menu_idle_seconds())
+    uint32_t idle_after_s;      // the pager goes idle after this long untouched; 0 never (pages_idle_seconds())
     uint8_t clock_level;        // the idle clock's brightness, 1 to UI_SETTINGS_LEVELS
     uint8_t reserved[3];
 } ui_settings_t;

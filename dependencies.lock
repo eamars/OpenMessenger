@@ -50,13 +50,6 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.4.0
-  espressif/qrcode:
-    component_hash: 3b493771bc5d6ad30cbf87c25bf784aada8a08c941504355b55d6b75518ed7bc
-    dependencies: []
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 0.1.0~2
   idf:
     source:
       type: idf
@@ -97,9 +90,8 @@ direct_dependencies:
 - espressif/led_strip
 - espressif/mdns
 - espressif/network_provisioning
-- espressif/qrcode
 - idf
 - lvgl/lvgl
-manifest_hash: 24d459fcc3743422b32ffc8c2cb45dc364f079cd0266b42ba4a4f00f1d6009c6
+manifest_hash: 900841a78fb3e3d63e6c9f9f1c64a133bb5d7b46d9852edf464d5a7e749b1506
 target: esp32s3
 version: 3.0.0
