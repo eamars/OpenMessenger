@@ -2,7 +2,7 @@
 
 Firmware for the Open Messenger: a pager on which AI agents post messages, shown on a mini 12864 with a knob. A Waveshare ESP32-S3-Pico in the Pico socket of the OpenTrickler controller board (see [README](README.md) and the [technical brief](docs/technical_brief.md)). This page is for anyone, person or agent, about to change it.
 
-**Where it stands (2026-11-29):** [ADR-001](docs/developments_plans/ADR-001-pager/README.md), the pager, is Built: the board, the screens and the store, Wi-Fi with its set-up and QR code, the API, the clock, and the skill agents page the owner with. [ADR-002](docs/developments_plans/ADR-002-idle_and_menu/README.md) is Built: the menu from the list's title (Wi-Fi, Idle after, About, in OpenTrickler's faces) and the idle clock. The next work is a new ADR, on the owner's approval. Agents post to `http://om-<id>.local/api/v1/messages`; `GET /api/v1` says how.
+**Where it stands (2026-11-30):** [ADR-001](docs/developments_plans/ADR-001-pager/README.md), the pager, is Built: the board, the screens and the store, Wi-Fi with its set-up and QR code, the API, the clock, and the skill agents page the owner with. [ADR-002](docs/developments_plans/ADR-002-idle_and_menu/README.md) is Built: the menu from the list's title (Wi-Fi, Idle after, About, in OpenTrickler's faces) and the idle clock. [ADR-003](docs/developments_plans/ADR-003-grey_driver/README.md) is Decided, not started: grey on the panel through a driver component other projects import (`components/mini12864`), every screen on LVGL, and an animated figure; its gate 1 starts on the owner's word. Its probes (`grey`, `anim` on the console, `tools/grey_probe/`) are on the unit. Agents post to `http://om-<id>.local/api/v1/messages`; `GET /api/v1` says how.
 
 ## Build, flash
 
