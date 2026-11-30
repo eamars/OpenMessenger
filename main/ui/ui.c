@@ -29,6 +29,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 
+#include "anim_probe.h"
 #include "app_cfg.h"
 #include "board.h"
 #include "clock.h"
@@ -36,6 +37,7 @@
 #include "display.h"
 #include "figure.h"
 #include "font.h"
+#include "grey_probe.h"
 #include "frame.h"
 #include "knob.h"
 #include "menu.h"
@@ -93,6 +95,7 @@ static ui_state_t ui_state;
 static volatile uint32_t ui_handled_count;
 static volatile int ui_flip_request = -1;     // -1 none, else the flip asked for
 static volatile int ui_test_request = -1;     // -1 none, else the test screen asked on or off
+static volatile int ui_contrast_request = -1; // -1 none, else the contrast asked for (a probe, not stored)
 
 static ui_screen_t ui_screen = UI_LIST;
 
@@ -142,6 +145,19 @@ static bool ui_clock_bar;
 static bool ui_clock_unsaved;
 static volatile bool ui_idle_request;
 static volatile int32_t ui_idle_after_request = -1;
+// The grey probe asked for (tools/grey_probe.c): seconds, 0 none
+static volatile uint32_t ui_grey_seconds;
+static volatile uint32_t ui_grey_hz;
+static volatile int ui_grey_mode;
+static volatile uint32_t ui_grey_steps;
+static volatile bool ui_grey_done;
+// The animation probe asked for (tools/anim_probe.c): seconds, 0 none
+static volatile uint32_t ui_anim_seconds;
+static volatile int ui_anim_demo;
+static volatile int ui_anim_dither;
+static volatile uint32_t ui_anim_rate;
+static volatile uint32_t ui_anim_gamma;
+static volatile bool ui_anim_done;
 
 // The rows of the list shown: a row needs only the start of its text
 #define UI_ROW_CODES 80
@@ -874,6 +890,29 @@ static void ui_tick(void) {
 }
 
 
+// A knob event for the animation probe: the queue's first, when it is one (a new message waits for the UI)
+static bool ui_probe_knob(knob_event_t *event) {
+    uint32_t taken;
+    if (xQueuePeek(ui_queue, &taken, 0) != pdTRUE || UI_EVENT_TYPE(taken) > KNOB_BACK) {
+        return false;
+    }
+    xQueueReceive(ui_queue, &taken, 0);
+    ui_handled_count += 1;
+    *event = (knob_event_t) UI_EVENT_TYPE(taken);
+    return true;
+}
+
+
+// A probe wakes the pager as a press would: the idle clock's negative glass and dim backlight would show its grey
+// inverted and faint (the owner saw the clip inverted, 2026-11-30)
+static void ui_probe_wake(void) {
+    if (ui_screen == UI_CLOCK) {
+        ui_leave_clock();
+        ui_show_list(0);
+    }
+}
+
+
 static void ui_take_requests(void) {
     int flip = ui_flip_request;
     if (flip >= 0) {
@@ -884,6 +923,11 @@ static void ui_take_requests(void) {
         uint8_t rows[DISPLAY_FRAME_BYTES];
         frame_copy(rows, NULL, NULL);
         display_send_pages(rows, DISPLAY_ALL_PAGES);
+    }
+    int contrast = ui_contrast_request;
+    if (contrast >= 0) {
+        ui_contrast_request = -1;
+        display_set_contrast((uint8_t) contrast);
     }
     int test = ui_test_request;
     if (test >= 0) {
@@ -913,6 +957,21 @@ static void ui_take_requests(void) {
         if (ui_screen == UI_MENU) {
             ui_draw_menu();
         }
+    }
+    if (ui_grey_seconds > 0) {
+        ui_probe_wake();
+        grey_probe_run(ui_grey_seconds, ui_grey_hz, ui_grey_mode, ui_grey_steps);
+        ui_grey_seconds = 0;
+        ui_grey_done = true;
+        ui_touched_at = xTaskGetTickCount();
+    }
+    if (ui_anim_seconds > 0) {
+        ui_probe_wake();
+        anim_probe_run(ui_anim_seconds, (anim_demo_t) ui_anim_demo, (anim_dither_t) ui_anim_dither, ui_anim_rate,
+                       ui_anim_gamma, ui_probe_knob);
+        ui_anim_seconds = 0;
+        ui_anim_done = true;
+        ui_touched_at = xTaskGetTickCount();
     }
     if (ui_idle_request) {
         ui_idle_request = false;
@@ -1016,4 +1075,38 @@ bool ui_request_idle_after(uint32_t seconds) {
     }
     ui_idle_after_request = (int32_t) seconds;
     return true;
+}
+
+
+void ui_request_grey(uint32_t seconds, uint32_t hz, int mode, uint32_t steps) {
+    ui_grey_done = false;
+    ui_grey_hz = hz;
+    ui_grey_mode = mode;
+    ui_grey_steps = steps;
+    ui_grey_seconds = seconds;
+}
+
+
+bool ui_grey_finished(void) {
+    return ui_grey_done;
+}
+
+
+void ui_request_anim(uint32_t seconds, int demo, int dither, uint32_t rate, uint32_t gamma_x100) {
+    ui_anim_done = false;
+    ui_anim_demo = demo;
+    ui_anim_dither = dither;
+    ui_anim_rate = rate;
+    ui_anim_gamma = gamma_x100;
+    ui_anim_seconds = seconds;
+}
+
+
+bool ui_anim_finished(void) {
+    return ui_anim_done;
+}
+
+
+void ui_request_contrast(uint8_t level) {
+    ui_contrast_request = level & 0x3f;
 }

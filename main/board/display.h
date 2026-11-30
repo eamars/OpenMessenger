@@ -42,4 +42,12 @@ void display_send_pages(const uint8_t *rows, uint8_t pages);
  */
 void display_invert(bool inverted);
 
+/**
+ * The panel's contrast (its drive voltage), 0 to 63; the start sets 63, the most.
+ */
+void display_set_contrast(uint8_t level);
+
+// The contrast last set
+uint8_t display_contrast(void);
+
 #endif  // DISPLAY_H_

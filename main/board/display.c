@@ -24,6 +24,7 @@
 
 static spi_device_handle_t display_spi;
 static uint8_t display_first_column = 0;
+static uint8_t display_contrast_level = 0x3f;
 
 static const uint8_t display_setup[] = {
     0xe2,           // reset
@@ -147,6 +148,18 @@ void display_set_flipped(bool flipped) {
         display_commands(display_upright, sizeof(display_upright));
         display_first_column = 0;
     }
+}
+
+
+void display_set_contrast(uint8_t level) {
+    display_contrast_level = level & 0x3f;
+    uint8_t command[] = {0x81, display_contrast_level};
+    display_commands(command, sizeof(command));
+}
+
+
+uint8_t display_contrast(void) {
+    return display_contrast_level;
 }
 
 

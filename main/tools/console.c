@@ -20,9 +20,11 @@
 #include "app_cfg.h"
 #include "board.h"
 #include "clock.h"
+#include "anim_probe.h"
 #include "console.h"
 #include "display.h"
 #include "frame.h"
+#include "grey_probe.h"
 #include "knob.h"
 #include "message_store.h"
 #include "ui.h"
@@ -362,6 +364,105 @@ static void console_wifi(char *args) {
 }
 
 
+// `grey <s> <hz> <0|1|2> [steps]`: the grey probe (bars in step, bars spread, the picture) in steps frames a cycle
+// (7 when not given), then the rate it reached
+static void console_grey(char *args) {
+    unsigned long seconds = 0, hz = 0, mode = 3, steps = 7;
+    int n = args == NULL ? 0 : sscanf(args, "%lu %lu %lu %lu", &seconds, &hz, &mode, &steps);
+    if (n < 3 || seconds < 1 || seconds > 120 || hz < 1 || hz > 1000 || mode > 2 || steps < 2 ||
+        steps > GREY_STEPS_MAX) {
+        console_err("grey <1-120 s> <1-1000 Hz> <0 bars|1 bars spread|2 picture> [steps 2-15]");
+        return;
+    }
+    ui_request_grey((uint32_t) seconds, (uint32_t) hz, (int) mode, (uint32_t) steps);
+    TickType_t start = xTaskGetTickCount();
+    while (!ui_grey_finished()) {
+        if (xTaskGetTickCount() - start > pdMS_TO_TICKS((seconds + 5) * 1000)) {
+            console_err("the UI did not finish the probe in time");
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    grey_probe_result_t result;
+    grey_probe_last(&result);
+    printf("@grey frames=%lu hz=%lu.%lu send_us=%lu\n", (unsigned long) result.frames,
+           (unsigned long) (result.hz_x10 / 10), (unsigned long) (result.hz_x10 % 10), (unsigned long) result.send_us);
+    console_ok();
+}
+
+
+// `greyimg <row> <digits>`: GREY_ROWS_A_LINE rows of the grey probe's picture, a hex digit a pixel
+static void console_greyimg(char *args) {
+    char *digits = args ? strchr(args, ' ') : NULL;
+    if (digits == NULL || !grey_probe_set_rows(atoi(args), digits + 1)) {
+        console_err("greyimg <first row, a multiple of 8> <8 rows of 128 hex digits>");
+        return;
+    }
+    console_ok();
+}
+
+
+// `anim <s> <banner|step|gif|ray> [bayer|diffuse] [rate]`: the animation probe, then its rates
+static void console_anim(char *args) {
+    static const char *demos[] = {"banner", "step", "gif", "ray", "contrast"};
+    char *seconds_text = args ? strtok(args, " ") : NULL;
+    char *demo_text = strtok(NULL, " ");
+    char *dither_text = strtok(NULL, " ");
+    char *rate_text = strtok(NULL, " ");
+    char *gamma_text = strtok(NULL, " ");
+    int gamma = gamma_text ? atoi(gamma_text) : 0;
+    int seconds = seconds_text ? atoi(seconds_text) : 0;
+    int demo = -1;
+    for (int idx = 0; demo_text != NULL && idx < 5; idx += 1) {
+        if (strcmp(demo_text, demos[idx]) == 0) {
+            demo = idx;
+        }
+    }
+    int dither = dither_text == NULL || strcmp(dither_text, "bayer") == 0 ? ANIM_BAYER
+                 : strcmp(dither_text, "diffuse") == 0                  ? ANIM_DIFFUSE
+                                                                         : -1;
+    int rate = rate_text ? atoi(rate_text) : 0;
+    if (seconds < 1 || seconds > 300 || demo < 0 || dither < 0 || rate < 0 || rate > 500 || gamma < 0 ||
+        gamma > 400) {
+        console_err("anim <1-300 s> <banner|step|gif|ray|contrast> [bayer|diffuse] [px/s or frames/s, 0 default] [gamma x100]");
+        return;
+    }
+    if (demo == ANIM_GIF && anim_probe_gif_frames() == 0) {
+        console_err("no clip: send one with animgif");
+        return;
+    }
+    ui_request_anim((uint32_t) seconds, demo, dither, (uint32_t) rate, (uint32_t) gamma);
+    TickType_t start = xTaskGetTickCount();
+    while (!ui_anim_finished()) {
+        if (xTaskGetTickCount() - start > pdMS_TO_TICKS((seconds + 5) * 1000)) {
+            console_err("the UI did not finish the probe in time");
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    anim_probe_result_t result;
+    anim_probe_last(&result);
+    printf("@anim frames=%lu hz=%lu.%lu render_us=%lu send_us=%lu contrast=%u\n", (unsigned long) result.frames,
+           (unsigned long) (result.hz_x10 / 10), (unsigned long) (result.hz_x10 % 10),
+           (unsigned long) result.render_us, (unsigned long) result.send_us, (unsigned) result.contrast);
+    console_ok();
+}
+
+
+// `animgif <frame> <part> <base64>`: 16 rows of a clip's frame; `animtext <utf8>`: the banner's text
+static void console_animgif(char *args) {
+    char *frame_text = args ? strtok(args, " ") : NULL;
+    char *part_text = strtok(NULL, " ");
+    char *data = strtok(NULL, " ");
+    if (frame_text == NULL || part_text == NULL || data == NULL ||
+        !anim_probe_set_gif(atoi(frame_text), atoi(part_text), data)) {
+        console_err("animgif <frame, in order> <part 0-3> <base64 of 16 rows of grey bytes>");
+        return;
+    }
+    console_ok();
+}
+
+
 static void console_help(void) {
     printf("@help state: the test screen's counts, the flip, dropped events, the LEDs, the messages; then @screen\n");
     printf("@help press <cw|ccw|click|back> [n]: as if the knob or Back gave it, n times; waits until drawn\n");
@@ -376,6 +477,15 @@ static void console_help(void) {
     printf("@help pins: the knob's, the click's and Back's levels now, 1 high (all 1 at rest)\n");
     printf("@help clock: set or not, the local time, whether the NTP server answered\n");
     printf("@help wifi [reset]: the state, network, address, names and the set-up's PoP; or forget it and set up\n");
+    printf("@help grey <s> <hz> <0|1|2> [steps]: a probe: grey by frame-rate control, the frame written hz times a "
+           "second, steps frames a cycle (7): a bar a level in step (0) or each pixel at its own phase (1), or the "
+           "picture (2); then the rate reached\n");
+    printf("@help greyimg <row> <digits>: 8 rows of grey's picture from that row, a hex digit (a level) a pixel\n");
+    printf("@help anim <s> <banner|step|gif|ray|contrast> [bayer|diffuse] [rate] [gamma]: a probe: animation in grey at 60 Hz; "
+           "the banner's px/s or the clip's frames/s; gamma in hundredths; the ray caster takes the knob, Back ends any\n");
+    printf("@help animgif <frame> <part> <base64>: 16 rows (part 0-3) of a clip's frame, frames in order\n");
+    printf("@help animtext <text>: the banner's text, UTF-8\n");
+    printf("@help contrast <0-63>: the panel's contrast (a probe, not stored; 63 at the start)\n");
     printf("@help restart\n");
     console_ok();
 }
@@ -434,6 +544,37 @@ static void console_run(char *line) {
         clock_describe(text, sizeof(text));
         printf("@clock %s\n", text);
         console_ok();
+    }
+    else if (strcmp(line, "grey") == 0) {
+        console_grey(args);
+    }
+    else if (strcmp(line, "anim") == 0) {
+        console_anim(args);
+    }
+    else if (strcmp(line, "contrast") == 0) {
+        int level = args ? atoi(args) : -1;
+        if (args == NULL || level < 0 || level > 63) {
+            console_err("contrast <0-63> (not stored; 63 at the start)");
+        }
+        else {
+            ui_request_contrast((uint8_t) level);
+            vTaskDelay(pdMS_TO_TICKS(150));     // the UI takes requests every 50 ms
+            console_ok();
+        }
+    }
+    else if (strcmp(line, "animgif") == 0) {
+        console_animgif(args);
+    }
+    else if (strcmp(line, "animtext") == 0) {
+        if (anim_probe_set_text(args)) {
+            console_ok();
+        }
+        else {
+            console_err("animtext <text, UTF-8, under 250 bytes>");
+        }
+    }
+    else if (strcmp(line, "greyimg") == 0) {
+        console_greyimg(args);
     }
     else if (strcmp(line, "help") == 0) {
         console_help();
