@@ -6,7 +6,6 @@
 
 #include "esp_check.h"
 
-#include "app_cfg.h"
 #include "board_cfg.h"
 #include "display.h"
 #include "mini12864_esp_idf.h"
@@ -14,7 +13,7 @@
 #define TAG "Display"
 
 
-esp_err_t display_init(const mini12864_settings_t *settings, bool flipped) {
+esp_err_t display_init(const mini12864_settings_t *settings, bool flipped, int task_priority) {
     mini12864_esp_idf_config_t port = {
         .host = DISPLAY_SPI_HOST,
         .sck = DISPLAY_SCK_PIN,
@@ -23,7 +22,7 @@ esp_err_t display_init(const mini12864_settings_t *settings, bool flipped) {
         .a0 = DISPLAY_A0_PIN,
         .reset = DISPLAY_RESET_PIN,
         .clock_hz = 0,
-        .task_priority = DISPLAY_TASK_PRIORITY,
+        .task_priority = task_priority,
         .task_core = tskNO_AFFINITY,
     };
     ESP_RETURN_ON_ERROR(mini12864_esp_idf_init(&port), TAG, "the driver's port");

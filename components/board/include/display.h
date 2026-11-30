@@ -20,7 +20,8 @@
  *
  * @param settings contrast and gamma, as stored.
  * @param flipped the picture turned 180 degrees, as a panel mounted upside down needs.
+ * @param task_priority the refresh task's: above whatever draws, so a frame of grey is never late.
  */
-esp_err_t display_init(const mini12864_settings_t *settings, bool flipped);
+esp_err_t display_init(const mini12864_settings_t *settings, bool flipped, int task_priority);
 
 #endif  // DISPLAY_H_

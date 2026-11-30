@@ -2,8 +2,6 @@
 dependencies:
   idf:
     version: '>=6.1.0'
-  # The 12864's WS2812 chain (the backlight and the knob's LEDs) on the RMT
-  espressif/led_strip: ^3.0.0
   # Wi-Fi set-up with the ESP SoftAP Prov app, as the Open Weapon Mount Computer (it left ESP-IDF in v6)
   espressif/network_provisioning: ^1.4.0
   # om-<id>.local

@@ -900,7 +900,7 @@ esp_err_t ui_start(bool flipped) {
     ESP_RETURN_ON_FALSE(views_lines <= UI_LINES_MAX, ESP_ERR_INVALID_SIZE, TAG, "%d lines a screen", views_lines);
     mini12864_settings_t display;
     display_settings_load(&display);
-    ESP_RETURN_ON_ERROR(display_init(&display, flipped), TAG, "the panel");
+    ESP_RETURN_ON_ERROR(display_init(&display, flipped, DISPLAY_TASK_PRIORITY), TAG, "the panel");
     ESP_RETURN_ON_ERROR(frame_init(), TAG, "LVGL");
     ESP_RETURN_ON_ERROR(pages_init(&ui_pages), TAG, "the menu's pages");
     frame_set_glass(APP_DISPLAY_BRIGHT);

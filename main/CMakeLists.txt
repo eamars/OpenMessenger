@@ -1,7 +1,7 @@
-# Sources by role (AGENTS.md): app wiring, board bring-up, shared helpers, services (no UI), the UI, test and
-# diagnostic tools
+# Sources by role (AGENTS.md): app wiring, shared helpers, services (no UI), the UI, test and diagnostic tools. The
+# board's bring-up is components/board, shared with Doom's firmware (ADR-004)
 file(GLOB_RECURSE SRC_FILES "*.c")  # a new file needs `idf.py reconfigure`
-set(MAIN_INCLUDE_DIRS app board common services ui tools)
+set(MAIN_INCLUDE_DIRS app common services ui tools)
 
 set(ALL_DEPS
     freertos
@@ -26,7 +26,7 @@ set(ALL_DEPS
 idf_component_register(
     SRCS ${SRC_FILES}
     INCLUDE_DIRS ${MAIN_INCLUDE_DIRS}
-    REQUIRES ${ALL_DEPS} mini12864 menu12864
+    REQUIRES ${ALL_DEPS} board mini12864 menu12864
     # Claude-chan, read as text at the start (ui/figure.c): one bit (the test screen) and grey (the hello); the
     # mock-ups read the same files
     EMBED_TXTFILES "../fonts/claude_chan.txt" "../fonts/claude_chan_grey.txt")

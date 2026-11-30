@@ -92,6 +92,6 @@ direct_dependencies:
 - espressif/network_provisioning
 - idf
 - lvgl/lvgl
-manifest_hash: 900841a78fb3e3d63e6c9f9f1c64a133bb5d7b46d9852edf464d5a7e749b1506
+manifest_hash: 0e44c3ef2249d29ba08fb2a64d3fe6ee2bac305df893640b77b11012f7218fc8
 target: esp32s3
 version: 3.0.0
