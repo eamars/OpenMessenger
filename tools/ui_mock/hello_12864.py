@@ -8,12 +8,15 @@ same in C (main/ui/views.c's views_hello_frame) as here.
 
 writes a sheet of frames and an animated PNG of the whole hello (any browser plays it).
 
+She is the owner's picture in grey (fonts/claude_chan_grey.txt, made by tools/grey_probe/figure_grey.py): 48 x 48,
+ahead and blinking.
+
 The scene, 60 frames at 30 a second (the hello's 2 s, as before):
-  0-17   she rises from below the panel to stand on its edge, eased out; between rows her edges are grey, a
-         pixel's ink shared between the two rows it falls across; settled she is sharp
+  0-17   she rises from below the panel to stand on its edge, eased out; between rows her edges are softer, a
+         pixel's darkness shared between the two rows it falls across; settled she is sharp
   18-26  the bubble fades in over her
   27-38  her name types itself, a letter at a time; then "has a message!"
-  30-35  she looks left; 36-41 right; 42-47 ahead; 48-50 she blinks
+  32-34  she blinks, and again at 48-50
   18-53  she breathes: half a pixel up and back in a second
   54-59  she dips, eased in, as the message comes
 """
@@ -38,6 +41,10 @@ TYPE_END = 38           # of the name's typing
 BREATH_END = 53
 FIGURE_X = W - 48 - 2
 STROKES = ((1, 1), (2, 2), (5, 0), (5, 1))
+AHEAD, BLINK = 0, 1
+FIGURE_ROWS = (REPO / "fonts" / "claude_chan_grey.txt").read_text().split()
+FIGURE = [[[int(row[i:i + 2], 16) for i in range(0, 96, 2)] for row in FIGURE_ROWS[pose * 48:(pose + 1) * 48]]
+          for pose in range(2)]
 
 
 def figure_top(f):
@@ -56,13 +63,7 @@ def figure_top(f):
 
 def pose_at(f):
     """Her pose at frame f."""
-    if 30 <= f <= 35:
-        return pager.LEFT
-    if 36 <= f <= 41:
-        return pager.RIGHT
-    if 48 <= f <= 50:
-        return pager.BLINK
-    return pager.AHEAD
+    return BLINK if 32 <= f <= 34 or 48 <= f <= 50 else AHEAD
 
 
 def bubble_alpha(f):
@@ -102,24 +103,25 @@ def hello_frame(faces, sender, f):
         A GreyPanel.
     """
     p = GreyPanel()
-    # Her: each lit pixel's ink shared between the two rows its sub-pixel place falls across
+    # Her: each pixel's darkness (255 less its grey) shared between the two rows its sub-pixel place falls across
     top = figure_top(f)
-    art = pager.POSES[pose_at(f) * 48:(pose_at(f) + 1) * 48]
+    art = FIGURE[pose_at(f)]
     ink = [[0] * W for _ in range(H + 1)]
     for r, row in enumerate(art):
         y = top + r * 256
         whole, part = y // 256, y % 256
-        for c, char in enumerate(row):
-            if char != "#":
+        for c, grey in enumerate(row):
+            dark = 255 - grey
+            if dark == 0:
                 continue
             if 0 <= whole < H:
-                ink[whole][FIGURE_X + c] += 256 - part
+                ink[whole][FIGURE_X + c] += dark * (256 - part)
             if part and 0 <= whole + 1 < H:
-                ink[whole + 1][FIGURE_X + c] += part
+                ink[whole + 1][FIGURE_X + c] += dark * part
     for y in range(H):
         for x in range(W):
             if ink[y][x]:
-                p.v[y][x] = 255 - min(256, ink[y][x]) * 255 // 256
+                p.v[y][x] = 255 - min(255 * 256, ink[y][x]) // 256
 
     alpha = bubble_alpha(f)
     if alpha == 0:
@@ -181,7 +183,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     faces = pager.Faces(pager.BODY_12, pager.SMALL_10)
     frames = [hello_frame(faces, "Claude", f) for f in range(FRAMES)]
-    picked = [2, 6, 10, 17, 20, 24, 29, 33, 38, 44, 49, 57]
+    picked = [2, 6, 10, 17, 20, 24, 29, 33, 38, 44, 51, 57]
     write_sheet(args.out / "hello_12864.png", [frames[f] for f in picked],
                 [f"frame {f}, {f * 1000 // FPS} ms" for f in picked], CAPTION, scale=3, columns=4, bright=True)
     write_apng(args.out / "hello_12864_anim.png", frames + [frames[-1]] * 15)

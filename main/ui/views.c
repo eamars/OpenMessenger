@@ -280,7 +280,7 @@ void views_hello_bubble(const uint32_t *from, size_t from_n) {
 #define HELLO_BREATH_END 53
 
 static uint8_t *views_grey;         // the frame, a byte a pixel (PSRAM)
-static uint16_t *views_ink;         // her ink a pixel, 0 to 256
+static uint16_t *views_ink;         // her darkness a pixel, in 1/256 of a grey: 0 to 255 * 256
 
 
 // Her top row in 1/256 px at frame f: the rise (eased out), the breath, the dip (eased in)
@@ -300,17 +300,8 @@ static int views_figure_top(int f) {
 }
 
 
-static figure_pose_t views_pose_at(int f) {
-    if (f >= 30 && f <= 35) {
-        return FIGURE_LEFT;
-    }
-    if (f >= 36 && f <= 41) {
-        return FIGURE_RIGHT;
-    }
-    if (f >= 48 && f <= 50) {
-        return FIGURE_BLINK;
-    }
-    return FIGURE_AHEAD;
+static figure_grey_pose_t views_pose_at(int f) {
+    return (f >= 32 && f <= 34) || (f >= 48 && f <= 50) ? FIGURE_GREY_BLINK : FIGURE_GREY_AHEAD;
 }
 
 
@@ -367,30 +358,31 @@ void views_hello_frame(int f) {
     memset(views_grey, 255, DISPLAY_WIDTH * DISPLAY_HEIGHT);
     memset(views_ink, 0, DISPLAY_WIDTH * DISPLAY_HEIGHT * sizeof(uint16_t));
 
-    // Her: each lit pixel's ink shared between the two rows its sub-pixel place falls across
+    // Her: each pixel's darkness (255 less its grey) shared between the two rows its sub-pixel place falls across
     int top = views_figure_top(f);
-    const uint8_t *art = figure_pose(views_pose_at(f));
+    const uint8_t *art = figure_grey(views_pose_at(f));
     int left = DISPLAY_WIDTH - FIGURE_SIZE - 2;
     for (int r = 0; r < FIGURE_SIZE; r += 1) {
         int y = top + r * 256;
         int whole = y / 256;
         int part = y % 256;
         for (int c = 0; c < FIGURE_SIZE; c += 1) {
-            if (!(art[r * FIGURE_ROW_BYTES + c / 8] & (0x80u >> (c % 8)))) {
+            int dark = 255 - art[r * FIGURE_SIZE + c];
+            if (dark == 0) {
                 continue;
             }
             if (whole >= 0 && whole < DISPLAY_HEIGHT) {
-                views_ink[whole * DISPLAY_WIDTH + left + c] += (uint16_t) (256 - part);
+                views_ink[whole * DISPLAY_WIDTH + left + c] += (uint16_t) (dark * (256 - part));
             }
             if (part != 0 && whole + 1 >= 0 && whole + 1 < DISPLAY_HEIGHT) {
-                views_ink[(whole + 1) * DISPLAY_WIDTH + left + c] += (uint16_t) part;
+                views_ink[(whole + 1) * DISPLAY_WIDTH + left + c] += (uint16_t) (dark * part);
             }
         }
     }
     for (int at = 0; at < DISPLAY_WIDTH * DISPLAY_HEIGHT; at += 1) {
         if (views_ink[at] != 0) {
-            int ink = views_ink[at] < 256 ? views_ink[at] : 256;
-            views_grey[at] = (uint8_t) (255 - ink * 255 / 256);
+            int ink = views_ink[at] < 255 * 256 ? views_ink[at] : 255 * 256;
+            views_grey[at] = (uint8_t) (255 - ink / 256);
         }
     }
 

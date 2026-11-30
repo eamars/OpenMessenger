@@ -27,8 +27,9 @@ idf_component_register(
     SRCS ${SRC_FILES}
     INCLUDE_DIRS ${MAIN_INCLUDE_DIRS}
     REQUIRES ${ALL_DEPS} mini12864 menu12864
-    # Claude-chan, read as text at the start (ui/figure.c); the mock-ups read the same file
-    EMBED_TXTFILES "../fonts/claude_chan.txt")
+    # Claude-chan, read as text at the start (ui/figure.c): one bit (the test screen) and grey (the hello); the
+    # mock-ups read the same files
+    EMBED_TXTFILES "../fonts/claude_chan.txt" "../fonts/claude_chan_grey.txt")
 
 # The screen's two fonts, made from the BDF files the mock-ups read (scripts/bdf2font.py, ADR-001)
 idf_build_get_property(python PYTHON)
