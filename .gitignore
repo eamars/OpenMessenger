@@ -24,3 +24,6 @@ logs/
 # Doom's game data (ADR-004): id Software's, not GPL, never in the repository
 *.wad
 *.WAD
+
+# PrBoom's own data (ADR-004): GPL, part of PrBoom, built into Doom's firmware
+!doom/components/prboom/data/prboom.wad
