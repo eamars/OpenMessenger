@@ -31,3 +31,45 @@ The owner asked whether the panel's speed and its glass could show grey for any 
 | Ray caster, 2 min driven, gamma 1.6 | 53.3 Hz | 14.8 ms | 3.4 ms |
 
 A clip is uploaded over the console at 115,200 baud: 50 frames in 70 s, 64 in 89 s; it is kept in PSRAM and lost at a restart.
+
+## Gate 1: the driver (2026-12-01)
+
+Started on the owner's word the same morning ("start working on ADR-003 ... continue through the entire plan without my inspection"), the unit on the bench.
+
+**Built:** `components/mini12864`, as the ADR lays it out: the portable core (`src/`: buffers and present, the tone curve and the two dithers, the 7 frames, the UC1701's commands, drawing, the calibration page), the ESP-IDF port (`port/esp_idf`: SPI by DMA, A0 set in the SPI driver's pre-transaction callback, the refresh in a task woken by an `esp_timer` 60 times a second), Kconfig for the opt-outs, one `CMakeLists.txt` registered by `ot_module()`, `idf_component_register()` or as a plain library, and a README for someone with none of our context. `test/host` builds the core on the PC with an emulated panel.
+
+In the pager: `board/display.c` gives the driver this board's pins; `ui/frame.c` draws every screen through the driver (ink black, the glass 255) and presents; the idle clock's negative glass is the driver's negative; Display in the menu opens the calibration page, its values kept in the NVS namespace `display` (a new namespace: no stored setting changed); `snap` and `GET /api/v1/screen` give one bit as before, and 8 bits when a screen has grey; the probes became the driver's demos (`demo`, `clip`; `tools/grey_probe/` sends a photo or a clip); `display` on the console shows and sets the contrast and gamma, and the driver's counts.
+
+**How it differs from the ADR's words, and why:**
+- **A present converts in the task that presents**, 2 to 5 ms, instead of returning at once and leaving the work to the driver: that needs a worker task in the core, and the measured cost is small enough (the ray caster holds 60 frames a second with it). The two buffers are the framebuffer being drawn and the frames being sent; a copy of the picture as presented is kept too, for snaps and to skip a picture presented again unchanged.
+- **The panel's own inversion is never used.** The framebuffer is the picture as the eye sees it, so the negative is part of presenting (the tone curve's table), and it changes with the picture it is presented with, never before it.
+- **The calibration page has two steps:** the probes' page set the contrast only; the ADR names the gamma as calibrated too, so a second step shows 8 greys through the tone curve, turned until they look even. Its words are the app's font through a callback: the driver has no font. The probe's bottom line ("Turn: set  Click: keep  Back: undo", 152 px) did not fit the 128: it is "Click: next   Back: undo".
+- **The refresh's timer always runs:** with no grey it finds nothing changed and sends nothing (30 us). A present is shown at the next refresh, so a one-bit screen reaches the glass up to 17 ms after it is drawn.
+- **The contrast at the start is 61, not 63:** the owner's calibration on the probes' page.
+- **Not tried: a faster SPI clock.** With DMA the bus's 2.6 ms a frame costs no CPU, so there is nothing to win.
+
+**Measured on the unit** (ESP32-S3 at 160 MHz, SPI at 4 MHz; `rc_run.py demos`; the driver at -O2, the rest of the firmware at the build's -Og):
+
+| | |
+|---|---|
+| A refresh, its own time | 28 to 40 us of CPU |
+| A refresh, a whole frame on the bus (DMA, the CPU free) | 2.58 ms |
+| The refresh's rate while a picture has grey | 59.8 to 60.1 Hz |
+| A present, ordered (Bayer) | 2.1 ms (levels), 2.8 ms (ray caster) |
+| A present, diffused | 4.4 to 5.7 ms |
+| A one-bit screen's present | about 2 ms; a picture presented again unchanged, a compare |
+| The ray caster drawn live | 60.0 frames a second (the probe: 53), its drawing 9.6 ms |
+| The pan clip (24 frames, 24 a second) | 23.9 frames a second held, a present 2.1 ms ordered and 4.5 ms diffused; the refresh at 59.9 Hz |
+
+The first version laid out the frames bit by bit and was built at -Og: a present took 8 to 10 ms and the ray caster fell to 46 frames a second. A table of each level's frames, spread a byte a frame, gives a column's byte in all 7 frames at once; with -O2 for the driver, 2 to 3 ms.
+
+**Proven:**
+- `rc_run.py gate1`, `gate2`, `gate3`, `menu`, `idle` and `demos` pass on the unit, every screen drawn through the driver equal to its mock pixel for pixel. `menu` now walks Display: both steps of the calibration page in grey, against `menu_12864.py`'s `display_view` byte for byte, Back undoing both, a change kept through a restart and set back. `gate3` fetches the Display page's PNG (8 bits of grey) over the API and compares it with the mock.
+- `gate2` failed once on a timing, not a picture: after 70 posts it waited 18 s for the hellos queued, but 8 can wait while a ninth plays (9 x 2 s). The bound was one hello short; it is 20 s now, and `gate2` passes.
+- On the PC (`test/host/run_host_tests.ps1`, MSVC at /W4 /WX): every pixel lit in exactly its level's share of 7 frames; a one-bit picture sends only its changed pages, once; the same picture presented again is not converted again; a uniform grey through the tone curve at gamma 1 is lit its share of the time within 1 %, ordered and diffused; the negative, the flip (all pages again, at the fifth column) and the contrast. The four builds: everything, a single buffer, no calibration page, and one bit.
+- A fresh ESP-IDF project with the folder copied into its `components/` and nothing else builds. It found the port's header naming `tskNO_AFFINITY` without including FreeRTOS; fixed.
+- The lake photo (`grey_photo.py`) and a 24-frame pan over it (`pan2grey.ps1`, `anim_send.py`) sent and shown by the demos.
+
+**Waits for the owner at the glass** (no one saw the glass today): that the photo and the pan look as they did in the probes, and the calibration page used with the knob. `venv\Scripts\python tools\grey_probe\grey_photo.py COM15 <picture.txt> 30` shows the photo; `anim_send.py COM15 run "demo 30 clip bayer 24"` the pan once sent; Display in the menu the calibration.
+
+The unit's 11 messages before `gate2` erased them are kept in `logs/messages_before_adr003.txt` (not tracked).

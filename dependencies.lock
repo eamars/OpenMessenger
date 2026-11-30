@@ -68,6 +68,6 @@ direct_dependencies:
 - espressif/network_provisioning
 - espressif/qrcode
 - idf
-manifest_hash: c265dbebf361a7db239fed4c1e3cdef82af00d6f91f7230e1617d61959efcff9
+manifest_hash: 66314364dc32ec92e9695b252a2db8ab0bd58bea30a09ab8dcd0818d556c9dbb
 target: esp32s3
 version: 3.0.0

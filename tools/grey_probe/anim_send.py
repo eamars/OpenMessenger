@@ -1,7 +1,9 @@
-"""Console steps for the animation probe, each waited for in full.
+"""Console steps for the driver's demos (ADR-003), each waited for in full.
 
-    anim_send.py <port> gif <frames.txt>          sends a clip (gif2grey.ps1's: a frame a line, base64 of 8192 bytes)
-    anim_send.py <port> run <command>...          runs `anim ...` commands one after another, a 4 s gap between
+    anim_send.py <port> gif <frames.txt>          sends a clip (gif2grey.ps1's or pan2grey.ps1's: a frame a line,
+                                                  base64 of 8192 grey bytes), kept in PSRAM until a restart
+    anim_send.py <port> run <command>...          runs `demo ...` commands one after another, a 4 s gap between:
+                                                  "demo 20 clip bayer 24", "demo 30 ray"
 """
 import base64
 import sys
@@ -27,7 +29,7 @@ def command(line, limit):
         while b"\n" in buf:
             got, buf = buf.split(b"\n", 1)
             text = got.decode("utf-8", "replace").strip()
-            if text.startswith("@anim") or text.startswith("@err"):
+            if text.startswith("@demo") or text.startswith("@err"):
                 print(time.strftime("%H:%M:%S"), text, flush=True)
             if text.startswith("@ok") or text.startswith("@err"):
                 return text.startswith("@ok")
@@ -44,7 +46,7 @@ if sys.argv[2] == "gif":
     for n, frame in enumerate(frames[:64]):
         for part in range(4):
             data = base64.b64encode(frame[part * 2048:(part + 1) * 2048]).decode()
-            if not command(f"animgif {n} {part} {data}", 5):
+            if not command(f"clip {n} {part} {data}", 5):
                 sys.exit(1)
     print(f"{min(len(frames), 64)} frames sent in {time.monotonic() - start:.0f} s", flush=True)
 else:

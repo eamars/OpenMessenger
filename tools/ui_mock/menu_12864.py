@@ -20,7 +20,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from panel import Font, H, Panel, REPO, W, write_sheet
+from panel import Font, GreyPanel, H, Panel, REPO, W, write_sheet
 
 import pager_12864 as pager
 
@@ -202,13 +202,61 @@ def menu_view(focus, network, idle_after, joined=True):
     The menu, opened from the list's title.
 
     Args:
-        focus: the focused row (0 Wi-Fi, 1 Idle after, 2 About), or None for the title.
+        focus: the focused row (0 Wi-Fi, 1 Idle after, 2 Display, 3 About), or None for the title.
         network: the network's name, "" when none is stored.
         idle_after: "Idle after" in seconds.
     """
     p = Panel()
     title(p, "Menu", back=True, joined=joined, focused=focus is None)
-    rows(p, [("Wi-Fi", network, True), ("Idle after", idle_words(idle_after), True), ("About", "", True)], focus)
+    rows(p, [("Wi-Fi", network, True), ("Idle after", idle_words(idle_after), True), ("Display", "", True),
+             ("About", "", True)], focus)
+    return p
+
+
+LEVELS = 8
+
+
+def level_grey(level):
+    """A level's grey, 0 to 7: the driver's nearest level to it is exactly it (components/mini12864's calibrate.c)."""
+    return (level * 255 + (LEVELS - 1) // 2) // (LEVELS - 1)
+
+
+def display_view(step, contrast, gamma):
+    """
+    Display: the driver's calibration page (ADR-003), in grey, as components/mini12864/src/calibrate.c draws it with
+    the menu's faces. Its first step shows the panel's own levels: a circle a level off black and one a level off the
+    glass, the 8 levels, the contrast's slider; its second, 8 greys evenly spaced through the tone curve, the gamma's.
+
+    Args:
+        step: "contrast" or "gamma".
+        contrast: 0 to 63.
+        gamma: in hundredths, 100 to 250.
+    """
+    p = GreyPanel(level_grey(LEVELS - 1))
+    black = level_grey(0)
+    if step == "contrast":
+        p.text(TEXT, 2, 8, "Both circles just visible", black)
+        p.rect(2, 11, 60, 24, black)
+        p.circle(32, 23, 8, level_grey(1))
+        p.frame(66, 11, 60, 24, black)
+        p.circle(96, 23, 8, level_grey(LEVELS - 2))
+        for level in range(LEVELS):
+            p.rect(level * 16, 37, 16, 8, level_grey(LEVELS - 1 - level))
+        filled, value, keys = (contrast + 3) // 4, str(contrast), "Click: next   Back: undo"
+    else:
+        p.text(TEXT, 2, 8, "Make the steps even", black)
+        for level in range(LEVELS):
+            p.rect(level * 16, 11, 16, 34, level_grey(LEVELS - 1 - level))
+        filled, value, keys = (gamma - 100) // 10 + 1, f"{gamma // 100}.{gamma % 100 // 10}", \
+            "Click: keep   Back: undo"
+    for idx in range(16):
+        x = 1 + idx * 7
+        if idx < filled:
+            p.rect(x, 47, 5, 7, black)
+        else:
+            p.frame(x, 47, 5, 7, black)
+    p.text(BOLD, W - BOLD.width(value), 54, value, black)
+    p.text(TEXT, 2, 63, keys, black)
     return p
 
 
@@ -337,6 +385,9 @@ def screens():
     add(setup_view("PROV_231c", "70413926", failed=True), "The set-up: the last try failed")
 
     add(about_view("5c65b28", "231c", 12, 64, "3 d 4 h", "top"), "About: what the unit is")
+    add(menu_view(2, "CMCC", 60), "Menu: Display, the panel's calibration")
+    add(display_view("contrast", 61, 160), "Display: contrast, the panel's levels")
+    add(display_view("gamma", 61, 160), "Display: gamma, greys evenly spaced")
     add(idle_view(60, 5, 2), "Idle after, turned to its end")
     return out, caps
 

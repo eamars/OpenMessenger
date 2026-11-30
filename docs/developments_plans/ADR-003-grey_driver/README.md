@@ -1,6 +1,6 @@
 # ADR-003: grey on the mini 12864: a driver, every screen on LVGL, and a figure that moves
 
-Status: **Decided** 2026-11-30: approved by the owner the day it was drafted, with the word to write the ADR and not build yet ("Approve, but do not implement yet, just to write the ADR"). Gate 1 starts when the owner says so. Before it, the same day, probes on the unit showed that the one-bit panel shows grey; what they measured is in [progress.md](progress.md).
+Status: **Open**. Decided 2026-11-30: approved by the owner the day it was drafted, with the word to write the ADR and not build yet ("Approve, but do not implement yet, just to write the ADR"). Gate 1 starts when the owner says so. Before it, the same day, probes on the unit showed that the one-bit panel shows grey; what they measured is in [progress.md](progress.md). Started 2026-12-01 on the owner's word, to be built through all three gates without their inspection. **Gate 1 Built** 2026-12-01: the driver and its calibration, every screen drawn through it ([progress.md](progress.md)); the owner's look at the glass waits for them. Left: gate 2 (LVGL on every screen, OpenTrickler's menu system) and gate 3 (the figure).
 
 ## What we want
 
@@ -47,7 +47,7 @@ The answers to this ADR's questions (2026-11-30):
 - **Both repositories are GPLv3,** so the component moves between them as it is.
 - **Its ADR-010 records two lessons this ADR keeps:** a layout is settled on a mock-up before it is built (its gate 3, built after the firmware, was dropped as a mistake); and the move to LVGL was proven by comparing every screen with a baseline taken before it.
 
-Not known yet, measured in gate 1: the refresh's cost with DMA; whether a faster SPI clock lets the panel be written in less time without trouble; how the calibrated contrast and gamma differ between units (one unit is measured).
+Not known yet, measured in gate 1: the refresh's cost with DMA; whether a faster SPI clock lets the panel be written in less time without trouble; how the calibrated contrast and gamma differ between units (one unit is measured). Gate 1 measured the first (28 to 40 us of CPU a refresh, 2.6 ms on the bus); the second was not tried, since with DMA the bus's time costs no CPU; the third needs a second unit.
 
 ## What we propose
 

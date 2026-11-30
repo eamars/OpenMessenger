@@ -8,8 +8,9 @@
       and a click or Back closes it.
     - turned up past the newest message, the list's title is focused, and a click opens the menu (ADR-002, in
       OpenTrickler's faces): Wi-Fi (its card, Set up again asked first, the set-up screen, shown by itself whenever
-      the unit waits for the app), Idle after (a choice, stored), About. On each page a turn up past its first row
-      focuses its "<" title; a click on it, or Back, goes up a level.
+      the unit waits for the app), Idle after (a choice, stored), Display (the driver's calibration page, ADR-003:
+      contrast and gamma, stored), About. On each page a turn up past its first row focuses its "<" title; a click on
+      it, or Back, goes up a level.
     - after "Idle after" with no press and no new message, from any screen but the hello, a message shown by itself
       and the set-up, the idle clock (ADR-002) on the negative glass at its own brightness; a turn sets the
       brightness (ten levels, kept), a click or Back wakes the pager to the list, a new message to its hello.
@@ -29,19 +30,21 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 
-#include "anim_probe.h"
 #include "app_cfg.h"
 #include "board.h"
 #include "clock.h"
 #include "clock_face.h"
 #include "display.h"
+#include "display_settings.h"
 #include "figure.h"
 #include "font.h"
-#include "grey_probe.h"
 #include "frame.h"
+#include "grey_demo.h"
 #include "knob.h"
 #include "menu.h"
 #include "message_store.h"
+#include "mini12864.h"
+#include "mini12864_calibrate.h"
 #include "text.h"
 #include "ui.h"
 #include "ui_settings.h"
@@ -73,6 +76,7 @@ typedef enum {
     UI_SETUP,
     UI_ABOUT,
     UI_CLOCK,           // idle
+    UI_DISPLAY,         // the driver's calibration page
 } ui_screen_t;
 
 // The hello's steps, as OpenTrickler's (its src/menu_view_12864.c) and pager_12864.py's HELLO_STEPS: her top
@@ -95,7 +99,8 @@ static ui_state_t ui_state;
 static volatile uint32_t ui_handled_count;
 static volatile int ui_flip_request = -1;     // -1 none, else the flip asked for
 static volatile int ui_test_request = -1;     // -1 none, else the test screen asked on or off
-static volatile int ui_contrast_request = -1; // -1 none, else the contrast asked for (a probe, not stored)
+static volatile int ui_contrast_request = -1; // -1 none, else the contrast asked for (not stored)
+static volatile int ui_gamma_request = -1;    // -1 none, else the gamma asked for, in hundredths (not stored)
 
 static ui_screen_t ui_screen = UI_LIST;
 
@@ -145,19 +150,16 @@ static bool ui_clock_bar;
 static bool ui_clock_unsaved;
 static volatile bool ui_idle_request;
 static volatile int32_t ui_idle_after_request = -1;
-// The grey probe asked for (tools/grey_probe.c): seconds, 0 none
-static volatile uint32_t ui_grey_seconds;
-static volatile uint32_t ui_grey_hz;
-static volatile int ui_grey_mode;
-static volatile uint32_t ui_grey_steps;
-static volatile bool ui_grey_done;
-// The animation probe asked for (tools/anim_probe.c): seconds, 0 none
-static volatile uint32_t ui_anim_seconds;
-static volatile int ui_anim_demo;
-static volatile int ui_anim_dither;
-static volatile uint32_t ui_anim_rate;
-static volatile uint32_t ui_anim_gamma;
-static volatile bool ui_anim_done;
+// The demo asked for (tools/grey_demo.c): seconds, 0 none
+static volatile uint32_t ui_demo_seconds;
+static volatile int ui_demo;
+static volatile bool ui_demo_still;
+static volatile uint32_t ui_demo_rate;
+static volatile bool ui_demo_done;
+// The calibration page's words, in the menu's faces
+static int ui_calibrate_text(int x, int base, const char *utf8, uint8_t grey, bool bold);
+static int ui_calibrate_width(const char *utf8, bool bold);
+static const mini12864_text_t ui_calibrate_words = {.draw = ui_calibrate_text, .width = ui_calibrate_width};
 
 // The rows of the list shown: a row needs only the start of its text
 #define UI_ROW_CODES 80
@@ -329,6 +331,31 @@ static void ui_draw_confirm(void) {
 }
 
 
+// The calibration page's words: black or the glass, in helvR08 or helvB08
+static int ui_calibrate_text(int x, int base, const char *utf8, uint8_t grey, bool bold) {
+    return text_draw_utf8(bold ? &font_menu_bold : &font_menu, x, base, utf8, grey < 128, false);
+}
+
+
+static int ui_calibrate_width(const char *utf8, bool bold) {
+    uint32_t codes[48];
+    size_t n = text_decode(utf8, strlen(utf8), codes, sizeof(codes) / sizeof(codes[0]));
+    return text_width(bold ? &font_menu_bold : &font_menu, codes, n, false);
+}
+
+
+static void ui_draw_display(void) {
+    unsigned flags = mini12864_calibrate_draw();
+    mini12864_settings_t settings;
+    mini12864_get_settings(&settings);
+    char what[FRAME_WHAT_MAX];
+    snprintf(what, sizeof(what), "display step=%s contrast=%u gamma=%u",
+             mini12864_calibrate_step() == MINI12864_STEP_CONTRAST ? "contrast" : "gamma", settings.contrast,
+             settings.gamma_x100);
+    frame_present(what, flags);
+}
+
+
 // The clock's words as they are drawn, a space as "_" in `what` so it stays words split by spaces
 static void ui_underscored(const char *text, char *out, size_t size) {
     strlcpy(out, text[0] != '\0' ? text : "-", size);
@@ -416,6 +443,9 @@ static bool ui_idle_due(TickType_t now) {
         case UI_TEST:
         case UI_CLOCK:
             return false;
+        case UI_DISPLAY:
+            // Left on the calibration page: what was set is undone, as Back would, before the clock
+            break;
         case UI_READ:
             if (!ui_read_from_list) {
                 return false;
@@ -616,6 +646,11 @@ static void ui_take_menu_knob(knob_event_t event) {
             else if (ui_menu_focus == MENU_ROW_IDLE) {
                 ui_show_idle_page();
             }
+            else if (ui_menu_focus == MENU_ROW_DISPLAY) {
+                ui_screen = UI_DISPLAY;
+                mini12864_calibrate_begin(&ui_calibrate_words);
+                ui_draw_display();
+            }
             else {
                 ui_screen = UI_ABOUT;
                 ui_about_focus = MENU_CARD_TOP;
@@ -675,6 +710,24 @@ static void ui_take_menu_knob(knob_event_t event) {
                 ui_show_menu(MENU_ROW_ABOUT);
             }
             break;
+        case UI_DISPLAY: {
+            static const mini12864_key_t keys[] = {
+                [KNOB_CW] = MINI12864_KEY_CW, [KNOB_CCW] = MINI12864_KEY_CCW,
+                [KNOB_CLICK] = MINI12864_KEY_CLICK, [KNOB_BACK] = MINI12864_KEY_BACK,
+            };
+            mini12864_calibrate_result_t result = mini12864_calibrate_key(keys[event]);
+            if (result == MINI12864_CALIBRATE_OPEN) {
+                ui_draw_display();
+                break;
+            }
+            if (result == MINI12864_CALIBRATE_KEPT) {
+                mini12864_settings_t settings;
+                mini12864_get_settings(&settings);
+                display_settings_save(&settings);
+            }
+            ui_show_menu(MENU_ROW_DISPLAY);
+            break;
+        }
         default:
             break;
     }
@@ -749,6 +802,7 @@ static void ui_take_knob(knob_event_t event) {
         case UI_WIFI_CARD:
         case UI_CONFIRM:
         case UI_ABOUT:
+        case UI_DISPLAY:
             ui_take_menu_knob(event);
             break;
         case UI_SETUP:
@@ -801,6 +855,9 @@ static void ui_take_message(uint32_t id) {
 
 // Wi-Fi changed: the set-up screen when the unit starts waiting for the app (not over a hello or a message), the
 // list once it has joined from it, otherwise the screen drawn again for its mark and values
+static void ui_redraw(void);
+
+
 static void ui_take_wifi(void) {
     wifi_state_t was = ui_wifi.state;
     wifi_get_status(&ui_wifi);
@@ -819,6 +876,14 @@ static void ui_take_wifi(void) {
         }
         return;
     }
+    if (ui_screen != UI_DISPLAY && ui_screen != UI_HELLO && ui_screen != UI_TEST) {
+        ui_redraw();
+    }
+}
+
+
+// The screen shown, drawn again: after Wi-Fi changed, or a demo drew over it
+static void ui_redraw(void) {
     switch (ui_screen) {
         case UI_LIST:
             ui_draw_list();
@@ -843,6 +908,18 @@ static void ui_take_wifi(void) {
             break;
         case UI_CLOCK:
             ui_draw_clock();
+            break;
+        case UI_DISPLAY:
+            ui_draw_display();
+            break;
+        case UI_HELLO:
+            ui_draw_hello();
+            break;
+        case UI_SETUP:
+            ui_draw_setup();
+            break;
+        case UI_TEST:
+            ui_draw_test();
             break;
         default:
             break;
@@ -885,12 +962,15 @@ static void ui_tick(void) {
         }
     }
     if (ui_idle_due(xTaskGetTickCount())) {
+        if (ui_screen == UI_DISPLAY) {
+            mini12864_calibrate_key(MINI12864_KEY_BACK);
+        }
         ui_enter_clock();
     }
 }
 
 
-// A knob event for the animation probe: the queue's first, when it is one (a new message waits for the UI)
+// A knob event for a demo: the queue's first, when it is one (a new message waits for the UI)
 static bool ui_probe_knob(knob_event_t *event) {
     uint32_t taken;
     if (xQueuePeek(ui_queue, &taken, 0) != pdTRUE || UI_EVENT_TYPE(taken) > KNOB_BACK) {
@@ -903,8 +983,7 @@ static bool ui_probe_knob(knob_event_t *event) {
 }
 
 
-// A probe wakes the pager as a press would: the idle clock's negative glass and dim backlight would show its grey
-// inverted and faint (the owner saw the clip inverted, 2026-11-30)
+// A demo wakes the pager as a press would: under the idle clock's dim backlight its grey would be faint
 static void ui_probe_wake(void) {
     if (ui_screen == UI_CLOCK) {
         ui_leave_clock();
@@ -918,16 +997,21 @@ static void ui_take_requests(void) {
     if (flip >= 0) {
         ui_flip_request = -1;
         ui_state.flipped = flip == 1;
-        display_set_flipped(ui_state.flipped);
-        // The panel's memory was written for the other way round: send every page again
-        uint8_t rows[DISPLAY_FRAME_BYTES];
-        frame_copy(rows, NULL, NULL);
-        display_send_pages(rows, DISPLAY_ALL_PAGES);
+        // The driver sends every page again
+        mini12864_set_flipped(ui_state.flipped);
     }
     int contrast = ui_contrast_request;
-    if (contrast >= 0) {
+    int gamma = ui_gamma_request;
+    if (contrast >= 0 || gamma >= 0) {
         ui_contrast_request = -1;
-        display_set_contrast((uint8_t) contrast);
+        ui_gamma_request = -1;
+        mini12864_settings_t settings;
+        mini12864_get_settings(&settings);
+        settings.contrast = contrast >= 0 ? (uint8_t) contrast : settings.contrast;
+        settings.gamma_x100 = gamma >= 0 ? (uint16_t) gamma : settings.gamma_x100;
+        mini12864_set_settings(&settings);
+        // The gamma applies from the next present: the screen drawn again with it
+        ui_redraw();
     }
     int test = ui_test_request;
     if (test >= 0) {
@@ -958,20 +1042,13 @@ static void ui_take_requests(void) {
             ui_draw_menu();
         }
     }
-    if (ui_grey_seconds > 0) {
+    if (ui_demo_seconds > 0) {
         ui_probe_wake();
-        grey_probe_run(ui_grey_seconds, ui_grey_hz, ui_grey_mode, ui_grey_steps);
-        ui_grey_seconds = 0;
-        ui_grey_done = true;
+        grey_demo_run(ui_demo_seconds, (grey_demo_t) ui_demo, ui_demo_still, ui_demo_rate, ui_probe_knob);
+        ui_demo_seconds = 0;
+        ui_demo_done = true;
         ui_touched_at = xTaskGetTickCount();
-    }
-    if (ui_anim_seconds > 0) {
-        ui_probe_wake();
-        anim_probe_run(ui_anim_seconds, (anim_demo_t) ui_anim_demo, (anim_dither_t) ui_anim_dither, ui_anim_rate,
-                       ui_anim_gamma, ui_probe_knob);
-        ui_anim_seconds = 0;
-        ui_anim_done = true;
-        ui_touched_at = xTaskGetTickCount();
+        ui_redraw();
     }
     if (ui_idle_request) {
         ui_idle_request = false;
@@ -1019,7 +1096,9 @@ esp_err_t ui_start(bool flipped) {
     ui_settings_load(&ui_settings);
     ESP_RETURN_ON_FALSE(views_lines <= UI_LINES_MAX, ESP_ERR_INVALID_SIZE, TAG, "%d lines a screen", views_lines);
     frame_init();
-    ESP_RETURN_ON_ERROR(display_init(flipped), TAG, "the panel");
+    mini12864_settings_t display;
+    display_settings_load(&display);
+    ESP_RETURN_ON_ERROR(display_init(&display, flipped), TAG, "the panel");
     frame_set_glass(APP_DISPLAY_BRIGHT);
     ui_queue = xQueueCreate(UI_QUEUE_LENGTH, sizeof(uint32_t));
     ESP_RETURN_ON_FALSE(ui_queue != NULL, ESP_ERR_NO_MEM, TAG, "queue");
@@ -1078,35 +1157,21 @@ bool ui_request_idle_after(uint32_t seconds) {
 }
 
 
-void ui_request_grey(uint32_t seconds, uint32_t hz, int mode, uint32_t steps) {
-    ui_grey_done = false;
-    ui_grey_hz = hz;
-    ui_grey_mode = mode;
-    ui_grey_steps = steps;
-    ui_grey_seconds = seconds;
+void ui_request_demo(uint32_t seconds, int demo, bool still, uint32_t rate) {
+    ui_demo_done = false;
+    ui_demo = demo;
+    ui_demo_still = still;
+    ui_demo_rate = rate;
+    ui_demo_seconds = seconds;
 }
 
 
-bool ui_grey_finished(void) {
-    return ui_grey_done;
+bool ui_demo_finished(void) {
+    return ui_demo_done;
 }
 
 
-void ui_request_anim(uint32_t seconds, int demo, int dither, uint32_t rate, uint32_t gamma_x100) {
-    ui_anim_done = false;
-    ui_anim_demo = demo;
-    ui_anim_dither = dither;
-    ui_anim_rate = rate;
-    ui_anim_gamma = gamma_x100;
-    ui_anim_seconds = seconds;
-}
-
-
-bool ui_anim_finished(void) {
-    return ui_anim_done;
-}
-
-
-void ui_request_contrast(uint8_t level) {
-    ui_contrast_request = level & 0x3f;
+void ui_request_display(int contrast, int gamma_x100) {
+    ui_gamma_request = gamma_x100;
+    ui_contrast_request = contrast;
 }

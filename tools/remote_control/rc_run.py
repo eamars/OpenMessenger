@@ -23,9 +23,12 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
 - `gate3`: ADR-001's gate 3 from this PC, the unit set up and on the PC's network: the API over HTTP (the index, a
   post and its hello, the message's time, the screen's PNG against its mock, the messages listed, every refusal
   with its reason), the list's title, the menu, the Wi-Fi card and the confirmation (cancelled: a set-up needs the
-  phone), a restart and the network joined again. Each screen against its mock, as gate2.
+  phone), the Display page's PNG in grey (ADR-003), a restart and the network joined again. Each screen against
+  its mock, as gate2.
 - `menu`: ADR-002's menu: every page, each turn and click, each screen against tools/ui_mock/menu_12864.py's picture
-  pixel for pixel; "Idle after" changed, kept through a restart, and set back. Leaves the list at its title.
+  pixel for pixel; "Idle after" changed, kept through a restart, and set back. Display (ADR-003), the driver's
+  calibration page in grey, against its mock byte for byte: both steps, Back undoing both, a change kept through a
+  restart and set back. Leaves the list at its title.
 - `idle`: ADR-002's idle clock, the unit on this PC's network: "Idle after" 30 s timed, the clock against
   tools/ui_mock/clock_12864.py's picture, the API's PNG of it (negative), every level of the backlight and the
   knob's LEDs, a turn not waking it, a click and Back waking it to the list, a post waking it at full brightness
@@ -34,6 +37,11 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
 - `setup <s>`: a set-up done by a person with the app, followed: the set-up screen against its mock, the Wi-Fi and
   provisioning log lines with their reasons, until the unit has joined.
 - `watch <s>`: the state every half second while a person turns, clicks and presses Back; each change printed.
+- `demos`: the driver's demos (ADR-003), each timed: the 8 levels, the ray caster; a clip and a photo when one was
+  sent (tools/grey_probe/anim_send.py, grey_photo.py); each snapped, and the screen drawn again after them.
+
+A snap of a one-bit screen is `mono_rows`, of a screen with grey `grey8` (ADR-003): a byte a pixel as drawn, compared
+with a mock-up's GreyPanel byte for byte.
 
 The port is opened with DTR and RTS released: on the ESP32-S3-Pico they drive the chip's reset and boot pins.
 """
@@ -55,7 +63,7 @@ import serial
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools" / "ui_mock"))
-from panel import Panel, H, W, write_sheet  # noqa: E402
+from panel import GreyPanel, Panel, H, W, write_sheet  # noqa: E402
 from test_12864 import test_screen  # noqa: E402
 import pager_12864 as mock  # noqa: E402
 import menu_12864 as menu_mock  # noqa: E402
@@ -63,7 +71,7 @@ import clock_12864 as clock_mock  # noqa: E402
 
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
-REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help)(?:\b|$)")
+REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo)(?:\b|$)")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # The log lines a set-up is followed by: the Wi-Fi service's, the provisioning's, the radio's state and reasons
 SETUP_LINES = re.compile(r"WiFi:|network_prov|protocomm|security|wifi:state|disconnect|reason|Clock:", re.I)
@@ -162,11 +170,18 @@ class Unit:
         lines = self.must("snap")
         what = next((line[8:] for line in lines if line.startswith("@screen ")), "")
         head = next((line for line in lines if line.startswith("@snap ")), "")
+        payload = b"".join(base64.b64decode(line[4:]) for line in lines if line.startswith("@sd "))
+        grey = re.match(r"@snap (\d+) (\d+) grey8 bright=([01])$", head)
+        if grey:
+            if (int(grey.group(1)), int(grey.group(2))) != (W, H) or len(payload) != W * H:
+                raise RuntimeError(f"snap: {len(payload)} bytes of grey for {grey.group(1)} x {grey.group(2)}")
+            panel = GreyPanel()
+            panel.v = [list(payload[y * W:(y + 1) * W]) for y in range(H)]
+            return what, panel
         match = re.match(r"@snap (\d+) (\d+) mono_rows$", head)
         if not match:
             raise RuntimeError("snap: no @snap line")
         width, height = (int(group) for group in match.groups())
-        payload = b"".join(base64.b64decode(line[4:]) for line in lines if line.startswith("@sd "))
         stride = width // 8
         if (width, height) != (W, H) or len(payload) != stride * height:
             raise RuntimeError(f"snap: {len(payload)} bytes for {width} x {height}")
@@ -196,7 +211,11 @@ def save_panels(path, panels, captions, columns=None):
 
 
 def differ(a, b):
-    """The pixels where two panels differ."""
+    """The pixels where two panels differ: one bit each, or in grey when either has grey (ADR-003)."""
+    if isinstance(a, GreyPanel) or isinstance(b, GreyPanel):
+        a = a if isinstance(a, GreyPanel) else GreyPanel.of(a)
+        b = b if isinstance(b, GreyPanel) else GreyPanel.of(b)
+        return [(x, y) for y in range(H) for x in range(W) if a.v[y][x] != b.v[y][x]]
     return [(x, y) for y in range(H) for x in range(W) if a.px[y][x] != b.px[y][x]]
 
 
@@ -299,6 +318,8 @@ class Gate2:
                                          level=int(args["bar"]) or None)
         if kind == "confirm":
             return menu_mock.confirm_view(wifi["network"], args["setup"] == "1", joined)
+        if kind == "display":
+            return menu_mock.display_view(args["step"], int(args["contrast"]), int(args["gamma"]))
         if kind == "setup":
             return menu_mock.setup_view(wifi["setup"], wifi["pop"], failed=args["failed"] == "1",
                                         qr=args.get("qr") == "1")
@@ -453,7 +474,8 @@ class Gate2:
         if ids_kept != list(range(last, last - 64, -1)):
             self.fail(f"after 70 more: {len(kept)} kept, ids {ids_kept[:3]}..{ids_kept[-3:]}, "
                       f"expected {last} down to {last - 63}")
-        self.wait_screen("read", 8 * HELLO_S + 2.0)
+        # Up to 8 hellos waiting (UI_HELLOS_WAITING) and one playing
+        self.wait_screen("read", 9 * HELLO_S + 2.0)
         self.wait_screen("list", READ_S + 1.5)
 
         # A write cut half way: only that message, and the oldest whose slot it took, are gone
@@ -508,6 +530,15 @@ class Gate3(Gate2):
                 idat += data[at + 8:at + 8 + length]
             at += 12 + length
         raw = zlib.decompress(idat)
+        depth = data[24]
+        if depth == 8:
+            # A screen with grey (ADR-003): as the glass shows it, so back to what was drawn
+            stride = 1 + W
+            panel = GreyPanel()
+            for y in range(H):
+                line = raw[y * stride + 1:(y + 1) * stride]
+                panel.v[y] = [v if bright else 255 - v for v in line]
+            return panel
         stride = 1 + W // 8
         panel = Panel()
         for y in range(H):
@@ -628,6 +659,25 @@ class Gate3(Gate2):
         u.must("press click")
         self.check("Cancel: the card again", "wifi focus=button ")
         u.must("press back")
+
+        # A screen with grey (ADR-003), as an agent sees it: the Display page's PNG, 8 bits, against its mock
+        u.must("press cw 2")
+        u.must("press click")
+        code, headers, body = self.http("GET", "/api/v1/screen")
+        shown_what = headers.get("X-Screen", "") if code == 200 else ""
+        if code != 200 or not shown_what.startswith("display ") or body[24] != 8:
+            self.fail(f"GET /api/v1/screen on Display: {code}, '{shown_what}', not 8 bits of grey")
+        else:
+            panel = self.png_panel(body)
+            shown = self.mock_of(shown_what, u.messages(), u.wifi())
+            wrong = differ(panel, shown)
+            u.note(f"GET /api/v1/screen: {shown_what}: " + ("equal" if not wrong else f"{len(wrong)} px differ"))
+            if wrong:
+                self.fail(f"the API's grey screen ({shown_what}) differs from its mock at {len(wrong)} pixels")
+            self.pictures += [panel, shown]
+            self.captions += ["API: Display, in grey", "mock"]
+        u.must("press back")
+        self.check("Back: the menu on Display", "menu focus=2 ")
         u.must("press back")
         self.check("Back twice: the list at its title", "list focus=title ")
 
@@ -668,6 +718,23 @@ class MenuGate(Gate2):
     def idle_after(self):
         return int(self.unit.state()["screen"].split("idle=")[1].split()[0])
 
+    def display(self):
+        """The driver's contrast and gamma now (`display`)."""
+        line = next(line for line in self.unit.must("display") if line.startswith("@display "))
+        found = dict(word.split("=", 1) for word in line.split()[1:])
+        return int(found["contrast"]), int(found["gamma"])
+
+    def calibrate(self, contrast, gamma_steps):
+        """From the menu on Display: the page, the contrast and the gamma turned by steps, kept."""
+        u = self.unit
+        u.must("press click")
+        if contrast:
+            u.must(f"press {'cw' if contrast > 0 else 'ccw'} {abs(contrast)}")
+        u.must("press click")
+        if gamma_steps:
+            u.must(f"press {'cw' if gamma_steps > 0 else 'ccw'} {abs(gamma_steps)}")
+        u.must("press click")
+
     def choose_idle(self, index):
         """From the menu at Idle after: its page, the choice at `index`, back to the menu."""
         u = self.unit
@@ -687,9 +754,9 @@ class MenuGate(Gate2):
         self.check("the title's click: the menu, on Wi-Fi", "menu focus=0 ")
         u.must("press cw")
         self.check("turned: Idle after", "menu focus=1 ")
-        u.must("press cw 2")
-        self.check("turned on: About, the last", "menu focus=2 ")
-        u.must("press ccw 3")
+        u.must("press cw 3")
+        self.check("turned on: About, the last", "menu focus=3 ")
+        u.must("press ccw 4")
         self.check("turned up past Wi-Fi: the title", "menu focus=title ")
         u.must("press ccw")
         self.check("and on up: still the title", "menu focus=title ")
@@ -727,6 +794,27 @@ class MenuGate(Gate2):
         self.choose_idle(2)
         self.check("5 min chosen", "menu focus=1 idle=300 ")
 
+        # Display (ADR-003): the calibration page, both steps, undone by Back; a change kept
+        u.must("press cw")
+        self.check("turned: Display", "menu focus=2 ")
+        panel_was = self.display()
+        u.must("press click")
+        self.check("Display: its first step, the contrast", "display step=contrast ")
+        u.must("press ccw 2")
+        self.check("turned down: the contrast less 2", f"display step=contrast contrast={panel_was[0] - 2} ")
+        u.must("press click")
+        self.check("clicked: the gamma", f"display step=gamma contrast={panel_was[0] - 2} gamma={panel_was[1]}")
+        u.must("press cw")
+        self.check("turned up: the gamma a tenth more", f"display step=gamma contrast={panel_was[0] - 2} gamma={panel_was[1] + 10}")
+        u.must("press back")
+        self.check("Back: the menu on Display", "menu focus=2 ")
+        if self.display() != panel_was:
+            self.fail(f"Back left the panel at {self.display()}, it was {panel_was}")
+        else:
+            u.note(f"Back undid both: contrast {panel_was[0]}, gamma {panel_was[1]}")
+        self.calibrate(-1, 0)
+        self.check("a contrast a step less kept: the menu on Display", "menu focus=2 ")
+
         # About: its card and its title
         u.must("press cw")
         u.must("press click")
@@ -734,14 +822,15 @@ class MenuGate(Gate2):
         u.must("press ccw")
         self.check("turned up: About's title", "about focus=title ")
         u.must("press click")
-        self.check("the title's click: the menu on About", "menu focus=2 ")
+        self.check("the title's click: the menu on About", "menu focus=3 ")
         u.must("press click")
         u.must("press back")
-        self.check("About, then Back: the menu on About", "menu focus=2 ")
+        self.check("About, then Back: the menu on About", "menu focus=3 ")
         u.must("press back")
         self.check("Back: the list at its title", "list focus=title ")
 
         # Kept through a restart, then set back
+        display_was = panel_was
         u.restart()
         self.to_list_title()
         u.must("press click")
@@ -752,6 +841,15 @@ class MenuGate(Gate2):
             u.note("after a restart: Idle after 5 min, as chosen")
         self.choose_idle([s for s, _ in menu_mock.IDLE_CHOICES].index(was))
         self.check(f"set back to {was} s", f"menu focus=1 idle={was} ")
+        kept = self.display()
+        if kept != (display_was[0] - 1, display_was[1]):
+            self.fail(f"after a restart the panel is at {kept}, {(display_was[0] - 1, display_was[1])} was kept")
+        else:
+            u.note(f"after a restart: contrast {kept[0]}, gamma {kept[1]}, as kept")
+        u.must("press cw")
+        self.calibrate(+1, 0)
+        if self.display() != display_was:
+            self.fail(f"the panel set back to {self.display()}, it was {display_was}")
         u.must("press back")
 
         sheet = u.session / "menu.png"
@@ -972,6 +1070,42 @@ def run_setup(unit, seconds):
     return gate.failures
 
 
+def run_demos(unit):
+    """
+    The driver's demos (ADR-003), each timed by the unit; a clip's and a photo's only when one was sent. Afterwards
+    the screen drawn again, against its mock.
+
+    Returns:
+        The failures.
+    """
+    gate = Gate2(unit)
+    gate.check("before the demos")
+    runs = [("demo 5 levels", "the 8 levels, diffused"), ("demo 5 levels bayer", "the 8 levels, ordered"),
+            ("demo 15 ray", "the ray caster, ordered"), ("demo 5 picture", "the photo, diffused"),
+            ("demo 10 clip bayer 24", "the clip at 24 a second, ordered"),
+            ("demo 10 clip diffuse 24", "the clip at 24 a second, diffused")]
+    for command, label in runs:
+        ok, lines, err = unit.command(command, timeout=int(command.split()[1]) + 10)
+        if not ok and "no clip" in err:
+            unit.note(f"{label}: no clip sent, not run")
+            continue
+        if not ok:
+            gate.fail(f"{command}: {err}")
+            continue
+        timing = next((line[6:] for line in lines if line.startswith("@demo ")), "")
+        unit.note(f"{label}: {timing}")
+        found = dict(word.split("=", 1) for word in timing.split())
+        if "ray" in command or "clip" in command:
+            if float(found["refresh_hz"]) < 59.0:
+                gate.fail(f"{label}: the refresh at {found['refresh_hz']} Hz, not 60")
+        elif float(found["refresh_hz"]) < 59.0:
+            gate.fail(f"{label}: the refresh at {found['refresh_hz']} Hz, not 60")
+    # A demo wakes the pager as a press would (the idle clock's dim backlight would hide its grey): the list after it
+    gate.check("the screen drawn again after them")
+    save_panels(unit.session / "demos.png", gate.pictures, gate.captions)
+    return gate.failures
+
+
 def run_watch(unit, seconds):
     last = None
     end = time.monotonic() + seconds
@@ -997,6 +1131,7 @@ def main():
     sub.add_parser("gate3")
     sub.add_parser("menu")
     sub.add_parser("idle")
+    sub.add_parser("demos")
     setup = sub.add_parser("setup")
     setup.add_argument("seconds", type=float)
     watch = sub.add_parser("watch")
@@ -1034,6 +1169,8 @@ def main():
             failures = MenuGate(unit).run()
         elif args.action == "idle":
             failures = IdleGate(unit).run()
+        elif args.action == "demos":
+            failures = run_demos(unit)
         elif args.action == "watch":
             run_watch(unit, args.seconds)
     except Exception as error:  # noqa: BLE001 - any failure is the run's verdict

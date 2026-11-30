@@ -27,6 +27,8 @@
 #define API_SCREEN_W 128
 #define API_SCREEN_H 64
 #define API_SCREEN_WHAT 96
+// The PNG of a picture with grey: its 8,256 bytes of rows and 76 of chunks, rounded up
+#define API_SCREEN_PNG_MAX 8400
 
 static httpd_handle_t api_server;
 static api_screen_source_t api_screen_source;
@@ -176,13 +178,14 @@ static size_t api_png_chunk(uint8_t *at, size_t data_len) {
 
 
 /*
- * The frame as a one-bit greyscale PNG, as the glass shows it: bright (a 1 dark on white) or, the idle clock,
- * negative (a 1 white on black). Its pixel data in one
- * stored (uncompressed) deflate block: 64 rows of a filter byte and 16 bytes, 1,088 bytes, no compressor needed.
+ * The screen as a greyscale PNG, as the glass shows it: bright (ink dark on white) or, the idle clock, negative (ink
+ * white on black). One bit a pixel when the picture has no grey, 8 bits when it has. Its pixel data in one stored
+ * (uncompressed) deflate block, no compressor needed: 64 rows of a filter byte and 16 bytes (1,088 bytes), or of 128
+ * (8,256).
  */
-static size_t api_png(const uint8_t *rows, bool bright, uint8_t *out) {
+static size_t api_png(const uint8_t *pixels, bool bright, bool grey, uint8_t *out) {
     static const uint8_t signature[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
-    const size_t stride = API_SCREEN_W / 8;
+    const size_t stride = grey ? API_SCREEN_W : API_SCREEN_W / 8;
     const size_t raw_len = API_SCREEN_H * (1 + stride);
     size_t at = 0;
     memcpy(out, signature, sizeof(signature));
@@ -192,8 +195,8 @@ static size_t api_png(const uint8_t *rows, bool bright, uint8_t *out) {
     memcpy(ihdr + 4, "IHDR", 4);
     api_put32(ihdr + 8, API_SCREEN_W);
     api_put32(ihdr + 12, API_SCREEN_H);
-    ihdr[16] = 1;       // bit depth
-    ihdr[17] = 0;       // greyscale
+    ihdr[16] = grey ? 8 : 1;    // bit depth
+    ihdr[17] = 0;               // greyscale
     ihdr[18] = 0;
     ihdr[19] = 0;
     ihdr[20] = 0;
@@ -213,12 +216,19 @@ static size_t api_png(const uint8_t *rows, bool bright, uint8_t *out) {
     uint32_t a = 1;
     uint32_t b = 0;
     for (size_t y = 0; y < API_SCREEN_H; y += 1) {
-        uint8_t line[1 + API_SCREEN_W / 8];
-        line[0] = 0;    // no filter
-        for (size_t x = 0; x < stride; x += 1) {
-            line[1 + x] = bright ? (uint8_t) ~rows[y * stride + x] : rows[y * stride + x];
+        uint8_t line[1 + API_SCREEN_W];
+        const uint8_t *row = pixels + y * API_SCREEN_W;
+        memset(line, 0, sizeof(line));     // no filter
+        for (size_t x = 0; x < API_SCREEN_W; x += 1) {
+            uint8_t shown = bright ? row[x] : (uint8_t) (255 - row[x]);
+            if (grey) {
+                line[1 + x] = shown;
+            }
+            else if (shown >= 128) {
+                line[1 + x / 8] |= (uint8_t) (0x80u >> (x % 8));
+            }
         }
-        for (size_t i = 0; i < sizeof(line); i += 1) {
+        for (size_t i = 0; i < 1 + stride; i += 1) {
             z[zi++] = line[i];
             a = (a + line[i]) % 65521;
             b = (b + a) % 65521;
@@ -239,12 +249,20 @@ static esp_err_t api_screen(httpd_req_t *req) {
     if (api_screen_source == NULL) {
         return api_error(req, "503 Service Unavailable", "the screen is not up yet");
     }
-    static uint8_t rows[API_SCREEN_W / 8 * API_SCREEN_H];
-    static uint8_t png[1200];
+    // In PSRAM, taken once: the server serves one request at a time
+    static uint8_t *pixels;
+    static uint8_t *png;
+    if (pixels == NULL) {
+        pixels = heap_caps_malloc(API_SCREEN_W * API_SCREEN_H, MALLOC_CAP_SPIRAM);
+        png = heap_caps_malloc(API_SCREEN_PNG_MAX, MALLOC_CAP_SPIRAM);
+        if (pixels == NULL || png == NULL) {
+            return httpd_resp_send_500(req);
+        }
+    }
     char what[API_SCREEN_WHAT];
     bool bright = true;
-    api_screen_source(rows, what, &bright);
-    size_t len = api_png(rows, bright, png);
+    bool grey = api_screen_source(pixels, what, &bright);
+    size_t len = api_png(pixels, bright, grey, png);
     httpd_resp_set_type(req, "image/png");
     httpd_resp_set_hdr(req, "X-Screen", what);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");

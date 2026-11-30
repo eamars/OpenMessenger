@@ -45,7 +45,8 @@ Things to keep in mind:
 ## The display
 
 Taken from the OpenTrickler firmware, which drives the same panel on the same board:
-- UC1701, written only (no read back), SPI mode 0. The start-up sequence is in OpenTrickler's `src/display.c`: reset, bias 1/9, booster 4x, regulator ratio 0x23, contrast 0x3f; rows and columns flipped by `0xa0 0xc8` (upright) or `0xa1 0xc0` (turned).
-- The frame is 8 pages of 128 bytes; a page is sent only when it changed.
-- Negative glass: a lit pixel shows light on a dark ground. `0xa7` inverts the whole panel; this product keeps it inverted (bright) from the start (ADR-001).
+- UC1701, written only (no read back), SPI mode 0, 4 MHz, sent by DMA. The start-up sequence is in OpenTrickler's `src/display.c`: reset, bias 1/9, booster 4x, regulator ratio 0x23; rows and columns flipped by `0xa0 0xc8` (upright) or `0xa1 0xc0` (turned).
+- The panel's memory is 8 pages of 128 bytes; a page is sent only when it changed.
+- Negative glass: a lit pixel shows light on a dark ground. The whole UI is shown bright, ink dark on the lit glass (ADR-001); the idle clock negative (ADR-002). Since ADR-003 the driver (`components/mini12864`) works out what to light from a picture as the eye sees it, so the panel's own inversion (`0xa7`) is not used.
+- Grey (ADR-003): the glass is slow and shows the average of what it is shown. The driver sends 7 frames a cycle, 60 a second, each pixel lit in 0 to 7 of them. The contrast (61 of 63) and a tone curve (gamma 1.6) were calibrated on one unit; each unit can be calibrated from the menu's Display.
 - The knob gives quadrature on EN1 and EN2 with pull-ups; its click and the reset button are active low with pull-ups.

@@ -14,9 +14,10 @@
  *   GET  /api/v1/screen     the screen as a PNG, as the owner sees it
  */
 
-// Where the screen comes from (the UI's frame, wired by app.c: a service includes nothing from ui/): the frame's
-// rows, 1 ink, what it shows in words, and whether the glass shows it bright (1 dark) or negative (1 lit)
-typedef void (*api_screen_source_t)(uint8_t *rows, char *what, bool *bright);
+// Where the screen comes from (the UI's frame, wired by app.c: a service includes nothing from ui/): the picture, a
+// byte a pixel from 0 (ink, black) to 255 (the glass), what it shows in words, and whether the glass shows it bright
+// or negative (ink lit); it returns true when the picture has grey
+typedef bool (*api_screen_source_t)(uint8_t *pixels, char *what, bool *bright);
 
 /**
  * Start the server on port 80. After the network's stack is up (wifi_init()).

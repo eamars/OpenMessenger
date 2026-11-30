@@ -172,8 +172,8 @@ static void menu_scrollbar(int first, int shown, int total) {
 void menu_draw_menu(int focus, const char *network, uint32_t idle_after_s, bool joined) {
     frame_clear();
     menu_title("Menu", true, joined, focus == MENU_TITLE);
-    const char *labels[MENU_ROWS] = {"Wi-Fi", "Idle after", "About"};
-    const char *values[MENU_ROWS] = {network, menu_idle_words(idle_after_s), ""};
+    const char *labels[MENU_ROWS] = {"Wi-Fi", "Idle after", "Display", "About"};
+    const char *values[MENU_ROWS] = {network, menu_idle_words(idle_after_s), "", ""};
     int edge = DISPLAY_WIDTH - 3;
     for (int idx = 0; idx < MENU_ROWS; idx += 1) {
         int top = CONTENT_TOP + idx * ROW_H;

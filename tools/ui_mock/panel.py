@@ -9,6 +9,9 @@ Lit pixels are drawn light on a dark glass, as the mini 12864's negative glass s
 with write_sheet's bright (the pager's whole UI, ADR-001), as rc_run.py's snaps
 draw them.
 
+A screen with grey (ADR-003) is a GreyPanel: a byte a pixel as the unit's driver takes it, 0 black to 255 the glass,
+so a mock-up of grey compares with the unit's snap byte for byte. write_sheet draws both kinds.
+
 A font's glyphs, to check letters that may be confused (u v, I l 1, 0 O):
     venv\\Scripts\\python tools\\ui_mock\\panel.py glyphs helvR08 "uvwIl10O"
 """
@@ -199,6 +202,66 @@ class Panel:
                     self.set(x + c, y + r, lit)
 
 
+class GreyPanel:
+    """The 128 x 64 panel in grey, as the driver's framebuffer holds it (ADR-003): v[y][x] from 0 (black) to 255 (the
+    glass at its brightest), as the eye sees it on the bright glass."""
+
+    def __init__(self, fill=255):
+        self.v = [[fill] * W for _ in range(H)]
+
+    @classmethod
+    def of(cls, panel):
+        """A one-bit Panel in grey: ink black, the rest the glass."""
+        out = cls()
+        out.v = [[0 if lit else 255 for lit in row] for row in panel.px]
+        return out
+
+    def set(self, x, y, grey):
+        """A pixel, ignored outside the panel."""
+        if 0 <= x < W and 0 <= y < H:
+            self.v[y][x] = grey
+
+    def rect(self, x, y, w, h, grey):
+        """A filled rectangle."""
+        for yy in range(y, y + h):
+            for xx in range(x, x + w):
+                self.set(xx, yy, grey)
+
+    def frame(self, x, y, w, h, grey):
+        """A rectangle's outline."""
+        self.rect(x, y, w, 1, grey)
+        self.rect(x, y + h - 1, w, 1, grey)
+        self.rect(x, y, 1, h, grey)
+        self.rect(x + w - 1, y, 1, h, grey)
+
+    def circle(self, cx, cy, radius, grey):
+        """A filled circle: the pixels within `radius` of the centre."""
+        for y in range(-radius, radius + 1):
+            for x in range(-radius, radius + 1):
+                if x * x + y * y <= radius * radius:
+                    self.set(cx + x, cy + y, grey)
+
+    def text(self, font, x, base, text, grey=0):
+        """A line of text in one grey, its baseline at `base`, as Panel.text draws it. Returns its width."""
+        start = x
+        for char in text:
+            glyph = font.glyph(char)
+            top = base - (glyph["h"] + glyph["yoff"]) + 1
+            for r, row in enumerate(glyph["rows"]):
+                for c in range(glyph["w"]):
+                    if (row >> (glyph["w"] - 1 - c)) & 1:
+                        self.set(x + glyph["xoff"] + c, top + r, grey)
+            x += glyph["dx"]
+        return x - start
+
+
+def greys(panel, bright):
+    """A panel's pixels as the glass shows them, 0 dark to 255 light, a list of rows."""
+    if isinstance(panel, GreyPanel):
+        return [row[:] if bright else [255 - v for v in row] for row in panel.v]
+    return [[(0 if lit else 255) if bright else (255 if lit else 0) for lit in row] for row in panel.px]
+
+
 def write_sheet(path, panels, captions=None, caption_font=None, scale=3, gap=20, columns=4, bright=False):
     """
     Panels side by side on a sheet, each with a caption under it, as a greyscale PNG: the panel's glass near black,
@@ -224,10 +287,11 @@ def write_sheet(path, panels, captions=None, caption_font=None, scale=3, gap=20,
     for idx, panel in enumerate(panels):
         ox = gap + (idx % cols) * (W * scale + gap)
         oy = gap + (idx // cols) * (H * scale + cap_h + gap)
+        shown = greys(panel, bright)
         for y in range(H * scale):
             for x in range(W * scale):
-                ink = panel.px[y // scale][x // scale]
-                img[oy + y][ox + x] = (34 if ink else 222) if bright else (222 if ink else 34)
+                # The glass's range on paper: black as 34, the lit glass as 222
+                img[oy + y][ox + x] = 34 + shown[y // scale][x // scale] * (222 - 34) // 255
         for x in range(-2, W * scale + 2):
             img[oy - 2][ox + x] = img[oy + H * scale + 1][ox + x] = 120
         for y in range(-2, H * scale + 2):

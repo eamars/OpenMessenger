@@ -10,7 +10,8 @@
 /*
  * The menu's pages (ADR-002), drawn as tools/ui_mock/menu_12864.py draws them: OpenTrickler's faces (helvR08,
  * helvB08) and grid, so a snap of the unit equals the mock of the same state pixel for pixel. Opened from the list's
- * title: Wi-Fi (its card, Set up again and the set-up), Idle after (a choice), About.
+ * title: Wi-Fi (its card, Set up again and the set-up), Idle after (a choice), Display (the panel's calibration,
+ * ADR-003), About.
  */
 
 // A page's focus on its "<" title, which goes back on a click
@@ -20,6 +21,7 @@
 typedef enum {
     MENU_ROW_WIFI = 0,
     MENU_ROW_IDLE,
+    MENU_ROW_DISPLAY,       // the driver's calibration page (ADR-003)
     MENU_ROW_ABOUT,
     MENU_ROWS,
 } menu_row_t;
@@ -56,7 +58,7 @@ uint32_t menu_idle_seconds(int index);
 int menu_idle_index(uint32_t seconds);
 
 /**
- * The menu: Wi-Fi with the network's name, Idle after with its choice, About.
+ * The menu: Wi-Fi with the network's name, Idle after with its choice, Display, About.
  *
  * @param focus a menu_row_t, or MENU_TITLE.
  * @param network the stored network's name, "" for none.

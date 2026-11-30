@@ -14,6 +14,9 @@
 // Lines of a message, rows of the list a screen at most (the grid gives 4)
 #define UI_LINES_MAX 6
 
+// The panel's refresh (components/mini12864, ADR-003): above the UI, so a frame of grey is never late for drawing
+#define DISPLAY_TASK_PRIORITY 8
+
 // Wi-Fi's task (ADR-001, gate 3): it calls esp_wifi_* and the provisioning manager, which write NVS
 #define WIFI_TASK_STACK 4096
 #define WIFI_TASK_PRIORITY 4

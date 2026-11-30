@@ -2,7 +2,7 @@
 
 Firmware for the Open Messenger: a pager on which AI agents post messages, shown on a mini 12864 with a knob. A Waveshare ESP32-S3-Pico in the Pico socket of the OpenTrickler controller board (see [README](README.md) and the [technical brief](docs/technical_brief.md)). This page is for anyone, person or agent, about to change it.
 
-**Where it stands (2026-11-30):** [ADR-001](docs/developments_plans/ADR-001-pager/README.md), the pager, is Built: the board, the screens and the store, Wi-Fi with its set-up and QR code, the API, the clock, and the skill agents page the owner with. [ADR-002](docs/developments_plans/ADR-002-idle_and_menu/README.md) is Built: the menu from the list's title (Wi-Fi, Idle after, About, in OpenTrickler's faces) and the idle clock. [ADR-003](docs/developments_plans/ADR-003-grey_driver/README.md) is Decided, not started: grey on the panel through a driver component other projects import (`components/mini12864`), every screen on LVGL, and an animated figure; its gate 1 starts on the owner's word. Its probes (`grey`, `anim` on the console, `tools/grey_probe/`) are on the unit. Agents post to `http://om-<id>.local/api/v1/messages`; `GET /api/v1` says how.
+**Where it stands (2026-12-01):** [ADR-001](docs/developments_plans/ADR-001-pager/README.md), the pager, is Built: the board, the screens and the store, Wi-Fi with its set-up and QR code, the API, the clock, and the skill agents page the owner with. [ADR-002](docs/developments_plans/ADR-002-idle_and_menu/README.md) is Built: the menu from the list's title (Wi-Fi, Idle after, About, in OpenTrickler's faces) and the idle clock. [ADR-003](docs/developments_plans/ADR-003-grey_driver/README.md) is Open: grey on the panel through a driver component other projects import (`components/mini12864`, Built in gate 1, with its calibration page under the menu's Display), every screen on LVGL (gate 2), and an animated figure (gate 3). Its demos (`demo`, `clip` and `display` on the console, `tools/grey_probe/`) are on the unit. Agents post to `http://om-<id>.local/api/v1/messages`; `GET /api/v1` says how.
 
 ## Build, flash
 
@@ -20,11 +20,12 @@ Firmware for the Open Messenger: a pager on which AI agents post messages, shown
 | Folder | What belongs there |
 |---|---|
 | `app/` | `app_main`: start-up order and wiring. `app_cfg.h`: task sizes, priorities and periods |
-| `board/` | Bring-up of the board: the display, the knob and Back, the LEDs. `board_cfg.h`: the pins, each named by the Pico GP the controller board wires it to |
+| `board/` | Bring-up of the board: the display (the driver given its pins), the knob and Back, the LEDs. `board_cfg.h`: the pins, each named by the Pico GP the controller board wires it to |
 | `common/` | Helpers with no UI: UTF-8 (`utf8`), the unit's id (`unit_id`) |
 | `services/` | Each owns its state, and starts without the UI: the message store (`message_store`, the `messages` partition), Wi-Fi and its set-up (`wifi`), the HTTP API (`api`; its server shared with the set-up's endpoints), the clock (`clock`) |
-| `ui/` | The UI task and its flow (`ui`), its settings in NVS (`ui_settings`), the pager's screens (`views`, ported from `tools/ui_mock/pager_12864.py`), the menu's pages (`menu`, from `menu_12864.py`), the idle clock (`clock_face`, from `clock_12864.py`), text and wrapping (`text`), the fonts (`font`, blobs made from `fonts/*.bdf` at build time by `scripts/bdf2font.py`), the frame and its glass (`frame`), Claude-chan (`figure`) |
-| `tools/` | Console commands for device tests |
+| `ui/` | The UI task and its flow (`ui`), its settings in NVS (`ui_settings`), the pager's screens (`views`, ported from `tools/ui_mock/pager_12864.py`), the menu's pages (`menu`, from `menu_12864.py`), the idle clock (`clock_face`, from `clock_12864.py`), text and wrapping (`text`), the fonts (`font`, blobs made from `fonts/*.bdf` at build time by `scripts/bdf2font.py`), the screens' drawing on the driver and its glass (`frame`), the panel's calibration in NVS (`display_settings`), Claude-chan (`figure`) |
+| `tools/` | Console commands for device tests, and the driver's demos (`grey_demo`) |
+| `components/mini12864/` | The panel's grey driver (ADR-003): a component other projects import by copying the folder, so nothing of the pager goes in it. Its README says how it works; `test/host` builds its core on the PC |
 
 **The boundary between services and the UI:** a service never draws and never includes anything from `ui/`, `tools/` or `board/`. It posts an event the UI takes, or calls a listener the UI registers. Only the UI task draws.
 
@@ -52,17 +53,18 @@ Firmware for the Open Messenger: a pager on which AI agents post messages, shown
 Changes are proven on a real unit, not only built.
 - **No contact with the hardware** (flashing, the serial port) until the owner says the unit is on the bench. Ask again in every new session.
 - **`tools/remote_control/rc_run.py --port <CH343's port>`** (the venv's Python) drives the console, keeps each session in `logs/rc/` (not tracked), and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>`:
-  - `send <command>...`: commands and their replies (`help` lists them: `state`, `press <cw|ccw|click|back> [n]`, `snap`, `post <from> <text>`, `messages [clear]`, `torn`, `test <0|1>`, `idle [s]`, `wifi [reset]`, `clock`, `flip <0|1>`, `led <RRGGBB>...`, `pins`, `restart`);
+  - `send <command>...`: commands and their replies (`help` lists them: `state`, `press <cw|ccw|click|back> [n]`, `snap`, `post <from> <text>`, `messages [clear]`, `torn`, `test <0|1>`, `idle [s]`, `wifi [reset]`, `clock`, `flip <0|1>`, `led <RRGGBB>...`, `pins`, `display [contrast <n>] [gamma <n>]`, `demo <s> <levels|picture|clip|ray>`, `clip`, `restart`);
   - `snap`: the screen as a PNG, with what the unit says it shows (`@screen`);
   - `gate1`: on the test screen (`test 1`), presses of every kind, each state checked and each snap compared with `tools/ui_mock/test_12864.py`'s picture pixel for pixel;
   - `gate2`: **erases the unit's messages**, then the pager's flow, its limits, a restart, the 64 kept and a torn write, every screen compared with `tools/ui_mock/pager_12864.py`'s picture of what the unit says it shows, pixel for pixel. About two and a half minutes;
   - `gate3`: the unit set up and on this PC's network: the API over HTTP, every refusal, the screen's PNG, the message's time, the title, the menu, the Wi-Fi card and the confirmation (cancelled), a restart; every screen against its mock. It does not set the unit up again: that needs a phone;
   - `menu`: every page of the menu, each turn and click against `menu_12864.py`'s picture; "Idle after" changed, kept through a restart and set back. About a minute;
+  - `demos`: the driver's demos, each timed: the 8 levels, the ray caster, a clip and a photo when one was sent (`tools/grey_probe`), the screen drawn again after them. Half a minute;
   - `idle`: the idle clock, the unit on this PC's network: "Idle after" timed, the clock and the API's PNG against `clock_12864.py`'s picture, every level of the LEDs, waking by a click, Back and a post, "Never", a restart; the settings set back. About four minutes. `gate2` and `gate3` set "Idle after" to never while they run;
   - `setup <s>`: a set-up a person does with the app, followed: the set-up screen against its mock, the Wi-Fi and provisioning log lines with their reasons, until the unit has joined. Start it before the person starts;
   - `watch <s>`: the state every half second while a person uses the knob.
 - **The console shares its port with the log.** Each reply line is written whole by one call; never build one from several `printf`s (another task's log lands between them). The Wi-Fi library writes its own log lines in two pieces, so a reply can follow `I (n) wifi:` on a line: `rc_run.py` reads a reply from its tag.
-- **A snap is the frame sent to the panel,** not what the glass shows: the backlight, the contrast, the picture's way up and the idle clock's negative glass are checked by a person at the unit.
+- **A snap is the picture presented to the driver** (one bit as `mono_rows`, with grey as `grey8`, a byte a pixel), not what the glass shows: the backlight, the contrast, how the greys look, the picture's way up and the idle clock's negative glass are checked by a person at the unit. That each pixel is lit in its level's share of frames is checked on the PC (`components/mini12864/test/host`).
 
 ## Paging the owner
 

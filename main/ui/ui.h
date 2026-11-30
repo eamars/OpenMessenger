@@ -72,24 +72,19 @@ void ui_request_idle(void);
 bool ui_request_idle_after(uint32_t seconds);
 
 /**
- * Run the grey probe (tools/grey_probe.c) in the UI task: grey bars for `seconds`, then the screen as it was.
+ * Run a driver's demo (tools/grey_demo.c) in the UI task, the knob given to it; then the screen drawn again.
+ *
+ * @param demo a grey_demo_t.
  */
-void ui_request_grey(uint32_t seconds, uint32_t hz, int mode, uint32_t steps);
+void ui_request_demo(uint32_t seconds, int demo, bool still, uint32_t rate);
 
-// true once the probe last asked for has finished
-bool ui_grey_finished(void);
+// true once the demo last asked for has finished
+bool ui_demo_finished(void);
 
 /**
- * Run the animation probe (tools/anim_probe.c) in the UI task, the knob given to it; then the screen as it was.
+ * Set the driver's contrast (0 to 63) or gamma (in hundredths), -1 to leave one as it is; not stored (the menu's
+ * Display stores them). The screen is drawn again with them.
  */
-void ui_request_anim(uint32_t seconds, int demo, int dither, uint32_t rate, uint32_t gamma_x100);
-
-// true once the animation probe last asked for has finished
-bool ui_anim_finished(void);
-
-/**
- * Set the panel's contrast, 0 to 63 (a probe: not stored; a restart sets 63 again).
- */
-void ui_request_contrast(uint8_t level);
+void ui_request_display(int contrast, int gamma_x100);
 
 #endif  // UI_H_

@@ -1,0 +1,36 @@
+menu "mini12864: the mini 12864's grey driver"
+
+    config MINI12864_GREY
+        bool "Grey by frame-rate control"
+        default y
+        help
+            8 levels of grey, the panel written 60 times a second while a picture has grey. Off: one bit, a pixel lit
+            from 128 up, its changed pages sent once.
+
+    config MINI12864_DOUBLE_BUFFER
+        bool "A copy of the picture as presented"
+        default y
+        help
+            For snaps, apart from the picture being drawn, and to know a picture presented again unchanged. Off: a
+            snap reads the buffer being drawn.
+
+    config MINI12864_CALIBRATE
+        bool "The calibration page"
+        depends on MINI12864_GREY
+        default y
+        help
+            Contrast and gamma, set with the knob live.
+
+    config MINI12864_LVGL
+        bool "LVGL's display on the driver"
+        default n
+        help
+            LVGL 9 in L8, drawing straight into the driver's framebuffer. Needs the lvgl component.
+
+    config MINI12864_PORT_ESP_IDF
+        bool "The ESP-IDF port"
+        default y
+        help
+            SPI by DMA and the refresh's task and timer (port/esp_idf). Off when the importer gives a port of its own.
+
+endmenu
