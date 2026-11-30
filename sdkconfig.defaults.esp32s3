@@ -16,3 +16,27 @@ CONFIG_LOG_COLORS=y
 # Wi-Fi set-up (ADR-001, gate 3): protocomm security 1 with a PoP, as the Open Weapon Mount Computer; v6 turns it off
 # by default
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
+
+# The panel's grey driver (ADR-003): LVGL's display on it (gate 2)
+CONFIG_MINI12864_LVGL=y
+
+# LVGL 9.6.0, as OpenTrickler's (ADR-003, gate 2), drawing in grey straight into the driver's framebuffer (L8). Its
+# heap is its own, a static block in internal RAM, sized by measurement (progress.md). One task draws, the UI's: no OS
+# locking. No theme: every screen sets its own styles, as the mock-ups draw them. No complex drawing (rounded corners,
+# masks, shadows): nothing on the 12864 has them
+CONFIG_LV_COLOR_FORMAT_L8=y
+CONFIG_LV_MEM_SIZE=32768
+CONFIG_LV_USE_THEME_DEFAULT=n
+CONFIG_LV_DRAW_SW_COMPLEX=n
+# LVGL's code is larger than the instruction cache: a screen took 5 to 25 ms to make and draw at 160 MHz with 16 KB of
+# instruction cache. The instruction cache at its largest and the CPU at its fastest (ADR-003, gate 2; measured in
+# progress.md). A data cache of 64 KB too left Wi-Fi without the internal RAM it starts with
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
+# As the Open Weapon Mount Computer (its sdkconfig.defaults.esp32s3), for LVGL on the ESP32-S3 (ADR-003, gate 2): the
+# firmware at -O2, LVGL on the C library's string functions (the ROM's memcpy and memset, not its own byte loops) and
+# printf, FreeRTOS in IRAM
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_LV_USE_CLIB_STRING=y
+CONFIG_LV_USE_CLIB_SPRINTF=y
+CONFIG_FREERTOS_IN_IRAM=y

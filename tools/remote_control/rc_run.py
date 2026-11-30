@@ -71,7 +71,7 @@ import clock_12864 as clock_mock  # noqa: E402
 
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
-REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo)(?:\b|$)")
+REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo|lvgl)(?:\b|$)")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # The log lines a set-up is followed by: the Wi-Fi service's, the provisioning's, the radio's state and reasons
 SETUP_LINES = re.compile(r"WiFi:|network_prov|protocomm|security|wifi:state|disconnect|reason|Clock:", re.I)

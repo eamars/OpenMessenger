@@ -44,7 +44,7 @@ extern font_t font_menu_bold;
 esp_err_t font_init(void);
 
 /**
- * A character's glyph.
+ * A character's glyph. Looked up in a cache first: called by the UI task only.
  *
  * @return false when neither the font nor its fallback has one; *glyph is then the font's "0"'s box, drawn as an
  *         outline (panel.py's box).

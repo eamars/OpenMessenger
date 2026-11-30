@@ -471,6 +471,20 @@ static void console_display(char *args) {
     mini12864_get_settings(&settings);
     mini12864_stats_t stats;
     mini12864_stats(&stats);
+    frame_times_t times;
+    frame_times(&times);
+    uint32_t heap_max = 0;
+    uint32_t heap_free = 0;
+    frame_lvgl_heap(&heap_max, &heap_free);
+    printf("@lvgl screens=%lu kept=%lu made=%lu build_us=%lu build_us_max=%lu draw_us=%lu draw_us_max=%lu "
+           "lvgl_heap_max=%lu lvgl_free_biggest=%lu dsc=%lu bitmaps=%lu bitmap_us=%lu "
+           "layout_us=%lu render_us=%lu areas=%lu\n",
+           (unsigned long) times.screens, (unsigned long) times.kept, (unsigned long) times.made,
+           (unsigned long) times.build_us, (unsigned long) times.build_us_max,
+           (unsigned long) times.draw_us, (unsigned long) times.draw_us_max, (unsigned long) heap_max,
+           (unsigned long) heap_free, (unsigned long) times.dsc_calls, (unsigned long) times.bitmap_calls,
+           (unsigned long) times.bitmap_us, (unsigned long) times.layout_us, (unsigned long) times.render_us,
+           (unsigned long) times.areas);
     printf("@display contrast=%u gamma=%u grey=%d presents=%lu present_us=%lu present_us_max=%lu refreshes=%lu "
            "pages=%lu refresh_us=%lu refresh_us_max=%lu send_us=%lu\n",
            (unsigned) settings.contrast, (unsigned) settings.gamma_x100, stats.grey ? 1 : 0,

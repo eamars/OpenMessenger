@@ -12,3 +12,4 @@ dependencies:
   espressif/cjson: ^1.7.19
   # The Wi-Fi set-up's QR code (ADR-001's trial): Nayuki's qrcodegen, as the mock's Python qrcodegen
   espressif/qrcode: ^0.1.0
+  lvgl/lvgl: ==9.6.0

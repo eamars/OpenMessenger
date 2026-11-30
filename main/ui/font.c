@@ -71,7 +71,7 @@ esp_err_t font_init(void) {
 }
 
 
-bool font_glyph(const font_t *font, uint32_t code, font_glyph_t *glyph) {
+static bool font_lookup(const font_t *font, uint32_t code, font_glyph_t *glyph) {
     uint32_t lo = 0;
     uint32_t hi = font->count;
     while (lo < hi) {
@@ -88,10 +88,36 @@ bool font_glyph(const font_t *font, uint32_t code, font_glyph_t *glyph) {
             hi = mid;
         }
     }
-    if (font->fallback != NULL && font_glyph(font->fallback, code, glyph)) {
+    if (font->fallback != NULL && font_lookup(font->fallback, code, glyph)) {
         return true;
     }
     *glyph = font->zero;
     glyph->bits = NULL;         // drawn as the box's outline
     return false;
+}
+
+
+// A glyph looked up once: a screen asks for a glyph several times (its width, its wrap, its clip, LVGL's size of the
+// label and its drawing), and each lookup is a binary search through the font's index in flash
+#define FONT_CACHE 256
+
+typedef struct {
+    const font_t *font;
+    uint32_t code;
+    bool found;
+    font_glyph_t glyph;
+} font_cached_t;
+
+static font_cached_t font_cache[FONT_CACHE];
+
+
+bool font_glyph(const font_t *font, uint32_t code, font_glyph_t *glyph) {
+    font_cached_t *cached = &font_cache[(code * 2654435761u ^ (uint32_t) (uintptr_t) font) % FONT_CACHE];
+    if (cached->font != font || cached->code != code) {
+        cached->found = font_lookup(font, code, &cached->glyph);
+        cached->font = font;
+        cached->code = code;
+    }
+    *glyph = cached->glyph;
+    return cached->found;
 }

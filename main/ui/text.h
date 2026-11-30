@@ -9,7 +9,8 @@
 
 /*
  * Text on the frame, ported line for line from tools/ui_mock (panel.py's Font and Panel.text, pager_12864.py's wrap
- * and clipped), so the unit draws what the mock-ups draw. Text is handled as code points.
+ * and clipped), so the unit draws what the mock-ups draw: measured and wrapped here, drawn by LVGL (frame_text()).
+ * Text is handled as code points.
  */
 
 // A message's text is at most 2,000 bytes (ADR-001), so at most 2,000 code points
@@ -42,7 +43,7 @@ int text_width(const font_t *font, const uint32_t *codes, size_t n, bool bold);
  * A run of code points, its baseline at base (Panel.text).
  *
  * @param lit true to draw ink, false to clear (text on a reversed bar).
- * @param clip nothing drawn from this column on.
+ * @param clip nothing drawn from this column on: the panel's edge (DISPLAY_WIDTH), the only one a screen uses.
  * @return its advance.
  */
 int text_draw(const font_t *font, int x, int base, const uint32_t *codes, size_t n, bool lit, bool bold, int clip);
@@ -51,6 +52,14 @@ int text_draw(const font_t *font, int x, int base, const uint32_t *codes, size_t
  * UTF-8 drawn as text_draw draws it.
  */
 int text_draw_utf8(const font_t *font, int x, int base, const char *utf8, bool lit, bool bold);
+
+/**
+ * UTF-8 drawn straight into the driver's framebuffer, apart from LVGL, in one grey: the words of a page the driver
+ * draws itself (its calibration page).
+ *
+ * @return its advance.
+ */
+int text_draw_pixels(const font_t *font, int x, int base, const char *utf8, uint8_t grey);
 
 /**
  * Text wrapped to a width (pager_12864.py's wrap): Latin breaks at spaces, a word longer than a line at a character;

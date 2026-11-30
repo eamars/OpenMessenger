@@ -331,9 +331,10 @@ static void ui_draw_confirm(void) {
 }
 
 
-// The calibration page's words: black or the glass, in helvR08 or helvB08
+// The calibration page's words, in helvR08 or helvB08: drawn straight into the framebuffer, as the driver draws
+// the rest of its page
 static int ui_calibrate_text(int x, int base, const char *utf8, uint8_t grey, bool bold) {
-    return text_draw_utf8(bold ? &font_menu_bold : &font_menu, x, base, utf8, grey < 128, false);
+    return text_draw_pixels(bold ? &font_menu_bold : &font_menu, x, base, utf8, grey);
 }
 
 
@@ -1095,10 +1096,10 @@ esp_err_t ui_start(bool flipped) {
     ESP_RETURN_ON_ERROR(menu_init(), TAG, "the menu's grid");
     ui_settings_load(&ui_settings);
     ESP_RETURN_ON_FALSE(views_lines <= UI_LINES_MAX, ESP_ERR_INVALID_SIZE, TAG, "%d lines a screen", views_lines);
-    frame_init();
     mini12864_settings_t display;
     display_settings_load(&display);
     ESP_RETURN_ON_ERROR(display_init(&display, flipped), TAG, "the panel");
+    ESP_RETURN_ON_ERROR(frame_init(), TAG, "LVGL");
     frame_set_glass(APP_DISPLAY_BRIGHT);
     ui_queue = xQueueCreate(UI_QUEUE_LENGTH, sizeof(uint32_t));
     ESP_RETURN_ON_FALSE(ui_queue != NULL, ESP_ERR_NO_MEM, TAG, "queue");

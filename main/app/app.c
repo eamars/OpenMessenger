@@ -1,5 +1,6 @@
 #include "esp_app_desc.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
 
@@ -59,5 +60,6 @@ void app_main(void) {
     wifi_set_listener(ui_on_wifi);
     ESP_ERROR_CHECK(wifi_start());
     ESP_ERROR_CHECK(clock_start());
-    ESP_LOGI(TAG, "Started");
+    ESP_LOGI(TAG, "Started: internal RAM free %u, least %u", (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned) heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
 }

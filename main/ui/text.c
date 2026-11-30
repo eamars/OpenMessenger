@@ -2,6 +2,7 @@
 
 #include "display.h"
 #include "frame.h"
+#include "mini12864_draw.h"
 #include "text.h"
 #include "utf8.h"
 
@@ -75,27 +76,10 @@ static bool text_bit(const font_glyph_t *glyph, int r, int c) {
 
 
 int text_draw(const font_t *font, int x, int base, const uint32_t *codes, size_t n, bool lit, bool bold, int clip) {
-    int start = x;
-    for (size_t idx = 0; idx < n; idx += 1) {
-        font_glyph_t glyph;
-        font_glyph(font, codes[idx], &glyph);
-        int top = base - (glyph.h + glyph.yoff) + 1;
-        for (int r = 0; r < glyph.h; r += 1) {
-            for (int c = 0; c < glyph.w; c += 1) {
-                if (!text_bit(&glyph, r, c)) {
-                    continue;
-                }
-                for (int dx = 0; dx <= (bold ? 1 : 0); dx += 1) {
-                    int px = x + glyph.xoff + c + dx;
-                    if (px < clip) {
-                        frame_set(px, top + r, lit);
-                    }
-                }
-            }
-        }
-        x += glyph.dx + (bold ? 1 : 0);
-    }
-    return x - start;
+    // Every screen clips at the panel's edge, which LVGL does
+    (void) clip;
+    frame_text(font, x, base, codes, n, lit, bold);
+    return text_width(font, codes, n, bold);
 }
 
 
@@ -103,6 +87,27 @@ int text_draw_utf8(const font_t *font, int x, int base, const char *utf8, bool l
     uint32_t codes[64];
     size_t n = text_decode(utf8, strlen(utf8), codes, sizeof(codes) / sizeof(codes[0]));
     return text_draw(font, x, base, codes, n, lit, bold, DISPLAY_WIDTH);
+}
+
+
+int text_draw_pixels(const font_t *font, int x, int base, const char *utf8, uint8_t grey) {
+    uint32_t codes[64];
+    size_t n = text_decode(utf8, strlen(utf8), codes, sizeof(codes) / sizeof(codes[0]));
+    int start = x;
+    for (size_t idx = 0; idx < n; idx += 1) {
+        font_glyph_t glyph;
+        font_glyph(font, codes[idx], &glyph);
+        int top = base - (glyph.h + glyph.yoff) + 1;
+        for (int r = 0; r < glyph.h; r += 1) {
+            for (int c = 0; c < glyph.w; c += 1) {
+                if (text_bit(&glyph, r, c)) {
+                    mini12864_draw_pixel(x + glyph.xoff + c, top + r, grey);
+                }
+            }
+        }
+        x += glyph.dx;
+    }
+    return x - start;
 }
 
 

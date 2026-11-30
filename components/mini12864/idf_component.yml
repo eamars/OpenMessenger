@@ -1,8 +1,14 @@
 # The component's name, version and description for ESP-IDF's component manager. Not published: an importer copies
 # the folder (README.md).
-version: "0.1.0"
-description: "The mini 12864 (128 x 64, UC1701) as a framebuffer of grey: 8 levels at 60 Hz by DMA, two buffers, calibrated contrast and gamma"
+version: "0.2.0"
+description: "The mini 12864 (128 x 64, UC1701) as a framebuffer of grey: 8 levels at 60 Hz by DMA, two buffers, calibrated contrast and gamma, LVGL's display"
 license: "GPL-3.0-only"
 dependencies:
   idf:
     version: ">=5.0"
+  # LVGL's display on the driver (CONFIG_MINI12864_LVGL): LVGL 9's display and L8 colour format
+  lvgl/lvgl:
+    version: ">=9.6.0,<10"
+    require: public
+    rules:
+      - if: "$CONFIG{MINI12864_LVGL} == True"

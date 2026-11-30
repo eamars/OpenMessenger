@@ -4,7 +4,8 @@
 // Task sizes, priorities and periods, in one place (ADR-001)
 
 // The UI: the one task that draws. Above the console, so a press is drawn before the console answers
-#define UI_TASK_STACK 6144
+// LVGL draws in it (ADR-003, gate 2)
+#define UI_TASK_STACK 10240
 #define UI_TASK_PRIORITY 5
 // Knob events and new messages waiting for the UI; a burst of turns larger than this is dropped and counted
 #define UI_QUEUE_LENGTH 32
