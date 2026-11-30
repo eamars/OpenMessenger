@@ -129,3 +129,12 @@ Left out, for the owner to choose later: the soft shadow (she stands on the pane
 The scaling, `tools/grey_probe/figure_grey.py` rewritten: the white joined to the picture's edge becomes exactly the glass, so she is cut out and no square shows; her square from her own extent, standing on her lowest pixel, the same for every pose; each pixel its square's average darkened toward its darkest (outlines survive); 56 x 56 (48 left her small, 64 put the bubble over her forehead: `mockups/claude_chan_grey_poses_x8.png`). The blink: half closed, shut for two frames, half closed, 133 ms, at frames 31 and 46. The mock and `views.c` take the figure's size and poses from the file.
 
 Proven: `gate2`, `gate3` and `idle` pass; and her blink caught on the unit by snaps timed to it (frames 31 and 46 half closed, 32 and 47 shut, and 27, 28, 43 around them), each equal to the mock byte for byte.
+
+## What closes it: the owner's look (2026-12-01)
+
+Everything the gates could check is checked; what is left is for an eye at the glass, and the one screen not yet seen on the unit. Gathered so it is one sitting:
+
+1. `venv\Scripts\python tools\remote_control\rc_run.py --port COM15 look --photo <a photo>` (the probes' was `IMG_8194.JPG`): the 8 levels both ways, the photo and a pan over it, the ray caster, the hello twice, the Display page, each with what to look for printed first. About two minutes; run once on the unit without anyone watching, `VERDICT PASS`.
+2. The set-up's code page, with a phone: `rc_run.py --port COM15 setup 300` started, then Menu, Wi-Fi, Set up again, and the app scanning the code from the glass.
+
+The owner's verdicts go here; a "looks wrong" goes back to its gate.

@@ -63,7 +63,8 @@ Changes are proven on a real unit, not only built.
   - `demos`: the driver's demos, each timed: the 8 levels, the ray caster, a clip and a photo when one was sent (`tools/grey_probe`), the screen drawn again after them. Half a minute;
   - `idle`: the idle clock, the unit on this PC's network: "Idle after" timed, the clock and the API's PNG against `clock_12864.py`'s picture, every level of the LEDs, waking by a click, Back and a post, "Never", a restart; the settings set back. About four minutes. `gate2` and `gate3` set "Idle after" to never while they run;
   - `setup <s>`: a set-up a person does with the app, followed: the set-up screen against its mock, the Wi-Fi and provisioning log lines with their reasons, until the unit has joined. Start it before the person starts;
-  - `watch <s>`: the state every half second while a person uses the knob.
+  - `watch <s>`: the state every half second while a person uses the knob;
+  - `look [--photo <picture>]`: what only an eye can judge in grey (ADR-003), shown in turn, what to look for printed before each: the 8 levels, a photo and a pan over it, the ray caster, the hello twice (two messages posted), the Display page. About two minutes.
 - **The console shares its port with the log.** Each reply line is written whole by one call; never build one from several `printf`s (another task's log lands between them). The Wi-Fi library writes its own log lines in two pieces, so a reply can follow `I (n) wifi:` on a line: `rc_run.py` reads a reply from its tag.
 - **A snap is the picture presented to the driver** (one bit as `mono_rows`, with grey as `grey8`, a byte a pixel), not what the glass shows: the backlight, the contrast, how the greys look, the picture's way up and the idle clock's negative glass are checked by a person at the unit. That each pixel is lit in its level's share of frames is checked on the PC (`components/mini12864/test/host`).
 

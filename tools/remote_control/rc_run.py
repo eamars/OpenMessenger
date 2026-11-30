@@ -9,6 +9,7 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
     venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 menu
     venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 idle
     venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 watch 20
+    venv\\Scripts\\python tools\\remote_control\\rc_run.py --port COM15 look --photo <picture>
 
 - `send`: commands one after another, each reply printed; an `@err` fails the run.
 - `snap`: the screen as a PNG in the session's folder, with what the unit says it shows.
@@ -39,6 +40,10 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
 - `watch <s>`: the state every half second while a person turns, clicks and presses Back; each change printed.
 - `demos`: the driver's demos (ADR-003), each timed: the 8 levels, the ray caster; a clip and a photo when one was
   sent (tools/grey_probe/anim_send.py, grey_photo.py); each snapped, and the screen drawn again after them.
+- `look [--photo <picture>]`: the glass, for a person at the unit (ADR-003): what only an eye can judge, shown in
+  turn, what to look for printed before each: the 8 levels both ways, the photo and a pan over it (made from
+  --photo; left out without one), the ray caster, the hello twice (two messages are posted), the Display page.
+  Leaves the list at its title. About two minutes.
 
 A snap of a one-bit screen is `mono_rows`, of a screen with grey `grey8` (ADR-003): a byte a pixel as drawn, compared
 with a mock-up's GreyPanel byte for byte.
@@ -51,6 +56,7 @@ import json
 import re
 import socket
 import struct
+import subprocess
 import urllib.error
 import urllib.request
 import zlib
@@ -1106,6 +1112,79 @@ def run_demos(unit):
     return gate.failures
 
 
+def send_clip(unit, frames):
+    """Frames of 128 x 64 grey bytes as the unit's clip (`clip`), in order: one frame is a picture."""
+    for n, frame in enumerate(frames):
+        for part in range(4):
+            unit.must(f"clip {n} {part} {base64.b64encode(frame[part * 2048:(part + 1) * 2048]).decode()}")
+
+
+def look_pictures(photo, session):
+    """The photo as a picture (stretched, the 1st to the 99th percentile, as grey_photo.py) and a pan of 24 frames."""
+    probe = REPO / "tools" / "grey_probe"
+    still, pan = session / "photo.txt", session / "pan.txt"
+    for script, args in (("shrink.ps1", ["-Photo", str(photo), "-Out", str(still)]),
+                         ("pan2grey.ps1", ["-Photo", str(photo), "-Frames", "24", "-Out", str(pan)])):
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(probe / script)] + args,
+                       check=True, capture_output=True)
+    grey = [int(v) for line in still.read_text(encoding="utf-8-sig").splitlines() if line.strip() for v in line.split()]
+    flat = sorted(grey)
+    lo, hi = flat[len(flat) // 100], flat[len(flat) * 99 // 100]
+    picture = bytes(min(255, max(0, round((v - lo) * 255 / max(1, hi - lo)))) for v in grey)
+    frames = [base64.b64decode(line.strip()) for line in pan.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+    return picture, frames
+
+
+def run_look(unit, photo):
+    """
+    The glass, for a person at the unit (ADR-003): what a snap cannot show, each in turn, what to look for printed
+    first. Nothing is compared; a command that fails fails the run.
+    """
+    gate = MenuGate(unit)
+    picture, frames = look_pictures(photo, unit.session) if photo else (None, None)
+
+    def show(what, judge, command=None):
+        unit.note(f"NOW: {what}. Look for: {judge}")
+        if command:
+            ok, _, err = unit.command(command, timeout=int(command.split()[1]) + 10)
+            if not ok:
+                gate.fail(f"{command}: {err}")
+
+    show("the 8 levels, diffused, 10 s", "eight even steps from black to the glass; no flicker, no crawling",
+         "demo 10 levels")
+    show("the 8 levels, ordered (Bayer), 10 s", "the same steps; the pattern steady", "demo 10 levels bayer")
+    if picture:
+        send_clip(unit, [picture])
+        show("the photo, 15 s", "as the probes showed it: the darks not crushed, the lights not burnt out",
+             "demo 15 picture")
+        send_clip(unit, frames)
+        show("a pan over the photo at 24 a second, 15 s", "smooth motion, no tearing or smear beyond the glass's own",
+             "demo 15 clip bayer 24")
+    else:
+        unit.note("no --photo: the photo and the pan left out")
+    show("the ray caster, 15 s (the knob turns it)", "the walls' greys and the darks", "demo 15 ray")
+
+    gate.to_list_title()
+    for n in (1, 2):
+        show(f"the hello ({n} of 2), 2 s", "she rises, breathes, blinks twice (half closed, shut, half closed), dips "
+             "as the message comes; no square around her; the bubble's grey edge")
+        gate.post("Claude", f"Look at the glass: hello {n} of 2.")
+        gate.wait_screen("read", 5.0)
+        time.sleep(3.0)
+    gate.to_list_title()
+    unit.must("press click")
+    unit.must("press cw 2")
+    unit.must("press click")
+    gate.wait_screen("display", 3.0)
+    show("the Display page, 30 s (turn to try; Back leaves it as it was)",
+         "the circle one level off black and the one off the glass both just visible at the kept contrast")
+    time.sleep(30.0)
+    unit.must("press back")
+    gate.to_list_title()
+    unit.note("done: the list at its title")
+    return gate.failures
+
+
 def run_watch(unit, seconds):
     last = None
     end = time.monotonic() + seconds
@@ -1132,6 +1211,8 @@ def main():
     sub.add_parser("menu")
     sub.add_parser("idle")
     sub.add_parser("demos")
+    look = sub.add_parser("look")
+    look.add_argument("--photo", type=Path, help="a photo for the photo and the pan (any format Windows reads)")
     setup = sub.add_parser("setup")
     setup.add_argument("seconds", type=float)
     watch = sub.add_parser("watch")
@@ -1171,6 +1252,8 @@ def main():
             failures = IdleGate(unit).run()
         elif args.action == "demos":
             failures = run_demos(unit)
+        elif args.action == "look":
+            failures = run_look(unit, args.photo)
         elif args.action == "watch":
             run_watch(unit, args.seconds)
     except Exception as error:  # noqa: BLE001 - any failure is the run's verdict
