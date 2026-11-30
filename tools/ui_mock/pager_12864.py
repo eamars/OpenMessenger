@@ -252,6 +252,36 @@ HELLO_STEPS = [(50, AHEAD, False), (40, AHEAD, False), (16, AHEAD, True), (16, L
                (16, AHEAD, True), (16, BLINK, True), (16, AHEAD, True), (16, AHEAD, True), (40, AHEAD, True)]
 
 
+def bubble(faces, sender):
+    """
+    The hello's bubble for a name: round, at the top left, its tail pointing at her.
+
+    Returns:
+        (the name as it fits, the bubble's centre x and y, shape(x, y): whether a pixel is in it)
+    """
+    name = clipped(faces.body, sender, 104, bold=True)
+    tw = max(faces.body.width(name, bold=True), faces.small.width(HELLO_WORDS)) / 2 + 2
+    th, cy, b = 12, 17, 16
+    a = min(tw / (1 - (th / b) ** BUBBLE_N) ** (1 / BUBBLE_N) + 3, (W - 5) / 2)
+    cx = 2 + a
+    k = 0.3
+    tx = cx + k * a
+    ty = cy + b * (1 - k ** BUBBLE_N) ** (1 / BUBBLE_N) - 3
+    tip = (max(86, tx + 8), 42)
+
+    def shape(x, y):
+        if not (0 <= x < W and 0 <= y < H):
+            return False
+        if abs((x - cx) / a) ** BUBBLE_N + abs((y - cy) / b) ** BUBBLE_N <= 1:
+            return True
+        if ty <= y <= tip[1]:
+            f = (y - ty) / (tip[1] - ty)
+            return tx - 4 + (tip[0] - (tx - 4)) * f <= x <= tx + 4 + (tip[0] - (tx + 4)) * f
+        return False
+
+    return name, cx, cy, shape
+
+
 def hello_view(faces, sender, pose=AHEAD, top=16, words=True):
     """
     The hello: Claude-chan risen at the bottom right, a round bubble at the top
@@ -266,26 +296,7 @@ def hello_view(faces, sender, pose=AHEAD, top=16, words=True):
     art = POSES[pose * 48:(pose + 1) * 48]
     p.icon(W - 48 - 2, top, art)
     if words:
-        name = clipped(faces.body, sender, 104, bold=True)
-        tw = max(faces.body.width(name, bold=True), faces.small.width(HELLO_WORDS)) / 2 + 2
-        th, cy, b = 12, 17, 16
-        a = min(tw / (1 - (th / b) ** BUBBLE_N) ** (1 / BUBBLE_N) + 3, (W - 5) / 2)
-        cx = 2 + a
-        k = 0.3
-        tx = cx + k * a
-        ty = cy + b * (1 - k ** BUBBLE_N) ** (1 / BUBBLE_N) - 3
-        tip = (max(86, tx + 8), 42)
-
-        def shape(x, y):
-            if not (0 <= x < W and 0 <= y < H):
-                return False
-            if abs((x - cx) / a) ** BUBBLE_N + abs((y - cy) / b) ** BUBBLE_N <= 1:
-                return True
-            if ty <= y <= tip[1]:
-                f = (y - ty) / (tip[1] - ty)
-                return tx - 4 + (tip[0] - (tx - 4)) * f <= x <= tx + 4 + (tip[0] - (tx + 4)) * f
-            return False
-
+        name, cx, cy, shape = bubble(faces, sender)
         for y in range(H):
             for x in range(W):
                 if shape(x, y):

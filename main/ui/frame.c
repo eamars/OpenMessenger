@@ -48,6 +48,7 @@ typedef enum {
     FRAME_OUTLINE,
     FRAME_PICTURE,      // a one-bit picture, its rows of (w + 7) / 8 bytes in the data
     FRAME_TEXT,         // UTF-8 in the data, its font and its baseline's place
+    FRAME_GREY,         // a picture of grey, a byte a pixel in the data (the hello, ADR-003 gate 3)
 } frame_kind_t;
 
 typedef struct {
@@ -289,7 +290,7 @@ static lv_obj_t *frame_make(const frame_list_t *list, const frame_item_t *item) 
         }
         return box;
     }
-    if (item->kind == FRAME_PICTURE) {
+    if (item->kind == FRAME_PICTURE || item->kind == FRAME_GREY) {
         // The image's header and its data in one block, freed with the image
         lv_image_dsc_t *image = lv_malloc(sizeof(lv_image_dsc_t) + item->len);
         if (image == NULL) {
@@ -299,18 +300,21 @@ static lv_obj_t *frame_make(const frame_list_t *list, const frame_item_t *item) 
         memset(image, 0, sizeof(*image));
         memcpy(image + 1, data, item->len);
         image->header.magic = LV_IMAGE_HEADER_MAGIC;
-        image->header.cf = LV_COLOR_FORMAT_A1;
+        bool grey = item->kind == FRAME_GREY;
+        image->header.cf = grey ? LV_COLOR_FORMAT_L8 : LV_COLOR_FORMAT_A1;
         image->header.w = (uint32_t) item->w;
         image->header.h = (uint32_t) item->h;
-        image->header.stride = (uint32_t) (item->w + 7) / 8;
+        image->header.stride = grey ? (uint32_t) item->w : (uint32_t) (item->w + 7) / 8;
         image->data_size = item->len;
         image->data = (const uint8_t *) (image + 1);
         lv_obj_t *obj = lv_image_create(frame_layer);
         lv_obj_add_event_cb(obj, frame_free_image, LV_EVENT_DELETE, image);
         lv_image_set_src(obj, image);
         lv_obj_set_pos(obj, item->x, item->y);
-        lv_obj_set_style_image_recolor(obj, colour, 0);
-        lv_obj_set_style_image_recolor_opa(obj, LV_OPA_COVER, 0);
+        if (!grey) {
+            lv_obj_set_style_image_recolor(obj, colour, 0);
+            lv_obj_set_style_image_recolor_opa(obj, LV_OPA_COVER, 0);
+        }
         return obj;
     }
     char text[FRAME_TEXT_MAX + 1];
@@ -490,6 +494,12 @@ void frame_outline(int x, int y, int w, int h) {
     if (w > 0 && h > 0) {
         frame_add(FRAME_OUTLINE, x, y, w, h, true, NULL, 0);
     }
+}
+
+
+void frame_grey(int x, int y, int w, int h, const uint8_t *pixels) {
+    frame_dots_close();
+    frame_add(FRAME_GREY, x, y, w, h, true, pixels, (size_t) w * (size_t) h);
 }
 
 

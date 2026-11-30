@@ -48,6 +48,11 @@ void frame_bits(int x, int y, int w, int h, const uint8_t *bits);
  */
 void frame_text(const font_t *font, int x, int base, const uint32_t *codes, size_t n, bool lit, bool bold);
 
+/**
+ * A picture of grey, w * h bytes, 0 black to 255 the glass, rows from the top (the hello's frames, ADR-003 gate 3).
+ */
+void frame_grey(int x, int y, int w, int h, const uint8_t *pixels);
+
 // What a screen says it shows, for the console's snap: "list focus=2 first=0" and the like
 #define FRAME_WHAT_MAX 96
 

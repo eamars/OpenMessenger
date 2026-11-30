@@ -1,6 +1,6 @@
 /*
     The UI task: the one task that draws (AGENTS.md). The pager's flow (ADR-001):
-    - a new message plays its hello (ten steps of 200 ms); messages that arrive together each get theirs in turn,
+    - a new message plays its hello (2 s animated in grey: ADR-003, gate 3); messages that arrive together each get theirs in turn,
       at most UI_HELLOS_WAITING waiting (the rest are kept, unread, and only miss their hello);
     - then the newest fills the screen for 30 s, the rule under the band shortening as they run out; a turn scrolls
       a line and starts the 30 s again; a click or Back leaves at once;
@@ -60,9 +60,9 @@
 #define UI_EVENT_ID(event) ((event) >> 8)
 
 #define UI_TICK_MS 50
-#define UI_HELLO_STEP_MS 200
+// While the hello plays its frames (VIEWS_HELLO_FPS a second), the task wakes this often
+#define UI_HELLO_TICK_MS 10
 #define UI_READ_MS 30000
-#define UI_HELLO_STEPS 10
 
 typedef enum {
     UI_LIST = 0,
@@ -74,21 +74,6 @@ typedef enum {
     UI_CLOCK,           // idle
     UI_DISPLAY,         // the driver's calibration page
 } ui_screen_t;
-
-// The hello's steps, as OpenTrickler's (its src/menu_view_12864.c) and pager_12864.py's HELLO_STEPS: her top
-// (16 stands her on the bottom edge), her pose, the bubble
-typedef struct {
-    int8_t top;
-    uint8_t pose;
-    bool words;
-} ui_hello_step_t;
-
-static const ui_hello_step_t ui_hello_steps[UI_HELLO_STEPS] = {
-    {50, FIGURE_AHEAD, false}, {40, FIGURE_AHEAD, false}, {16, FIGURE_AHEAD, true},
-    {16, FIGURE_LEFT, true}, {16, FIGURE_RIGHT, true}, {16, FIGURE_AHEAD, true},
-    {16, FIGURE_BLINK, true}, {16, FIGURE_AHEAD, true}, {16, FIGURE_AHEAD, true},
-    {40, FIGURE_AHEAD, true},
-};
 
 static QueueHandle_t ui_queue;
 static ui_state_t ui_state;
@@ -104,7 +89,7 @@ static ui_screen_t ui_screen = UI_LIST;
 static uint32_t ui_hellos[UI_HELLOS_WAITING];
 static size_t ui_hellos_n;
 static uint32_t ui_hello_id;
-static int ui_hello_step;
+static int ui_hello_frame;
 static TickType_t ui_hello_at;
 
 // The message shown, its code points and its lines
@@ -406,10 +391,9 @@ static void ui_draw_read(void) {
 
 
 static void ui_draw_hello(void) {
-    const ui_hello_step_t *step = &ui_hello_steps[ui_hello_step];
-    views_hello(step->top, step->pose, step->words);
+    views_hello_frame(ui_hello_frame);
     char what[FRAME_WHAT_MAX];
-    snprintf(what, sizeof(what), "hello id=%lu step=%d", (unsigned long) ui_hello_id, ui_hello_step);
+    snprintf(what, sizeof(what), "hello id=%lu frame=%d", (unsigned long) ui_hello_id, ui_hello_frame);
     frame_flush(what);
 }
 
@@ -470,7 +454,7 @@ static void ui_start_hello(void) {
     size_t from_n = text_decode(ui_row_message.from, ui_row_message.from_len, from, MESSAGE_FROM_MAX);
     views_hello_bubble(from, from_n);
     ui_screen = UI_HELLO;
-    ui_hello_step = 0;
+    ui_hello_frame = 0;
     ui_hello_at = xTaskGetTickCount();
     ui_draw_hello();
 }
@@ -744,16 +728,17 @@ static void ui_redraw(void) {
 }
 
 
-// What changes with time: the hello's steps, the message's 30 s, About's minutes, the clock, going idle
+// What changes with time: the hello's frames, the message's 30 s, About's minutes, the clock, going idle
 static void ui_tick(void) {
     TickType_t now = xTaskGetTickCount();
-    if (ui_screen == UI_HELLO && now - ui_hello_at >= pdMS_TO_TICKS(UI_HELLO_STEP_MS)) {
-        ui_hello_at += pdMS_TO_TICKS(UI_HELLO_STEP_MS);
-        ui_hello_step += 1;
-        if (ui_hello_step >= UI_HELLO_STEPS) {
+    if (ui_screen == UI_HELLO) {
+        // The frame due by the time since the hello began: a late frame is skipped, never the hello made longer
+        int frame = (int) (pdTICKS_TO_MS(now - ui_hello_at) * VIEWS_HELLO_FPS / 1000);
+        if (frame >= VIEWS_HELLO_FRAMES) {
             ui_after_hello();
         }
-        else {
+        else if (frame != ui_hello_frame) {
+            ui_hello_frame = frame;
             ui_draw_hello();
         }
     }
@@ -883,7 +868,8 @@ static void ui_task(void *arg) {
     ui_show_list(0);
     while (true) {
         uint32_t event;
-        if (xQueueReceive(ui_queue, &event, pdMS_TO_TICKS(UI_TICK_MS)) == pdTRUE) {
+        TickType_t wait = pdMS_TO_TICKS(ui_screen == UI_HELLO ? UI_HELLO_TICK_MS : UI_TICK_MS);
+        if (xQueueReceive(ui_queue, &event, wait) == pdTRUE) {
             if (UI_EVENT_TYPE(event) == UI_EVENT_MESSAGE) {
                 ui_take_message(UI_EVENT_ID(event));
             }

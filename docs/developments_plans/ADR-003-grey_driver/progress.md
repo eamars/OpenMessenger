@@ -102,3 +102,20 @@ The first build drew a screen in some 60 ms; 100 presses queued at once (`gate2`
 **Proven:** `gate1`, `gate2`, `gate3`, `menu`, `idle` and `demos` pass, every screen drawn by LVGL equal to its mock pixel for pixel; after step 2, `menu`, `gate1`, `gate3` and `idle` again. The ray caster still holds 60 frames a second.
 
 **Not run on the unit:** the set-up's code page. Showing it means `wifi reset`, which forgets the network until the owner sets it up again with a phone. Its drawing is the same geometry as before and the same encoder (Nayuki's) with the same settings; it waits for the next set-up (`rc_run.py setup`, a person at the phone).
+
+## Gate 3: the figure that moves (2026-12-01)
+
+**Chosen without the owner** (they asked for the whole plan without their inspection): the hello, from the ADR's ideas, as one scene inside its 2 s, so the pager's timing stays. The mock-up is the design's source, `tools/ui_mock/hello_12864.py`: a sheet of frames (`mockups/hello_12864.png`) and the whole hello as an animated PNG (`mockups/hello_12864_anim.png`, any browser plays it). 60 frames at 30 a second:
+- 0 to 17: she rises from below the panel, eased out; between rows her edges are grey (a pixel's ink shared between the two rows it falls across), settled she is sharp;
+- 18 to 26: the bubble fades in over her; 27 to 38: her name types itself, then "has a message!";
+- she looks left, right, ahead and blinks (her four poses), breathes half a pixel through it, and dips, eased in, as the message comes.
+
+Left out, for the owner to choose later: the soft shadow (she stands on the panel's edge, so there is nowhere for it), the bubble's words fading rather than appearing, and the dozing figure on the idle clock.
+
+**Built:** `views_hello_frame()` in `ui/views.c`, the mock's integer arithmetic line for line, so a frame on the unit equals the mock's byte for byte; drawn as one grey image on LVGL (a new kind of the frame's items, L8), presented ordered (Bayer). The UI plays it by the time since the hello began (`hello id=<n> frame=<f>`), waking every 10 ms while it plays; a late frame is skipped, the hello never made longer. `rc_run.py` compares a hello's snap with `hello_frame()` of the frame it says it shows.
+
+**Measured on the unit:** a frame 1.6 ms to draw, 1.4 ms for LVGL, 1.4 ms for the driver's present: some 13 % of the CPU while the hello plays; the refresh at 60 Hz throughout.
+
+**Proven:** `gate2` (frames 9 and 51), `gate3` (frame 10) and `idle` (frame 13) pass, each hello's snap in grey equal to its mock byte for byte. `gate2`'s second hello check had waited 0.7 s after the first; a grey snap takes about a second over the console (8 KB at 115,200 baud), so the wait went.
+
+**Waits for the owner at the glass:** how the animation looks on the slow glass (the rise's grey edges, the fade, the breath).

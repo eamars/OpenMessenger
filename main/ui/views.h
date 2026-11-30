@@ -60,15 +60,19 @@ void views_list(const views_row_t *rows, size_t shown, size_t first, size_t focu
 void views_empty(const char *host, bool joined);
 
 /**
- * A step of the hello: Claude-chan at her height and pose, the bubble with the sender's name when `words`.
- * views_hello_bubble() makes the bubble for a name first.
- */
-void views_hello(int top, int pose, bool words);
-
-/**
  * The bubble for a name, worked out once a hello (its shape costs a few thousand power functions).
  */
 void views_hello_bubble(const uint32_t *from, size_t from_n);
+
+/**
+ * The hello animated in grey (ADR-003, gate 3) at frame f, 0 to VIEWS_HELLO_FRAMES - 1, VIEWS_HELLO_FPS a second, as
+ * tools/ui_mock/hello_12864.py draws it: she rises, the bubble fades in, her name types itself, she looks about and
+ * blinks, and dips. views_hello_bubble() makes the bubble for a name first.
+ */
+void views_hello_frame(int f);
+
+#define VIEWS_HELLO_FRAMES 60
+#define VIEWS_HELLO_FPS 30
 
 /**
  * The words in the hello's bubble under the name.

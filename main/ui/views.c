@@ -1,6 +1,9 @@
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#include "esp_heap_caps.h"
 
 #include "display.h"
 #include "figure.h"
@@ -269,34 +272,165 @@ void views_hello_bubble(const uint32_t *from, size_t from_n) {
 }
 
 
-void views_hello(int top, int pose, bool words) {
-    frame_clear();
-    frame_bits(DISPLAY_WIDTH - FIGURE_SIZE - 2, top, FIGURE_SIZE, FIGURE_SIZE, figure_pose((figure_pose_t) pose));
-    if (!words) {
-        return;
+// --- The hello animated (ADR-003, gate 3), as tools/ui_mock/hello_12864.py draws it, in its integer arithmetic ---
+
+#define HELLO_RISE_END 17
+#define HELLO_FADE_END 26
+#define HELLO_TYPE_END 38
+#define HELLO_BREATH_END 53
+
+static uint8_t *views_grey;         // the frame, a byte a pixel (PSRAM)
+static uint16_t *views_ink;         // her ink a pixel, 0 to 256
+
+
+// Her top row in 1/256 px at frame f: the rise (eased out), the breath, the dip (eased in)
+static int views_figure_top(int f) {
+    if (f <= HELLO_RISE_END) {
+        int p = f * 1024 / HELLO_RISE_END;
+        int64_t q = 1024 - p;
+        int eased = 1024 - (int) (q * q * q / 1048576);
+        return 64 * 256 - 12 * eased;
     }
-    // The bubble over her: its edge drawn, its inside cleared
-    for (int y = 0; y < BUBBLE_ROWS; y += 1) {
-        for (int x = 0; x < DISPLAY_WIDTH; x += 1) {
-            if (!views_bubble_at(x, y)) {
-                continue;
+    if (f <= HELLO_BREATH_END) {
+        int phase = (f - HELLO_RISE_END - 1) % 30;
+        return 16 * 256 - (15 - abs(phase - 15)) * 128 / 15;
+    }
+    int k = f - HELLO_BREATH_END;
+    return 16 * 256 + 24 * 256 * k * k / 36;
+}
+
+
+static figure_pose_t views_pose_at(int f) {
+    if (f >= 30 && f <= 35) {
+        return FIGURE_LEFT;
+    }
+    if (f >= 36 && f <= 41) {
+        return FIGURE_RIGHT;
+    }
+    if (f >= 48 && f <= 50) {
+        return FIGURE_BLINK;
+    }
+    return FIGURE_AHEAD;
+}
+
+
+static int views_bubble_alpha(int f) {
+    if (f <= HELLO_RISE_END) {
+        return 0;
+    }
+    if (f >= HELLO_FADE_END) {
+        return 256;
+    }
+    return (f - HELLO_RISE_END) * 256 / (HELLO_FADE_END - HELLO_RISE_END);
+}
+
+
+static void views_grey_blend(int x, int y, int target, int alpha) {
+    uint8_t *v = &views_grey[y * DISPLAY_WIDTH + x];
+    *v = (uint8_t) ((*v * (256 - alpha) + target * alpha) / 256);
+}
+
+
+// Text in black onto the frame, struck twice for bold, as text_draw places it
+static void views_grey_text(const font_t *font, int x, int base, const uint32_t *codes, size_t n, bool bold) {
+    for (size_t idx = 0; idx < n; idx += 1) {
+        font_glyph_t glyph;
+        font_glyph(font, codes[idx], &glyph);
+        int top = base - (glyph.h + glyph.yoff) + 1;
+        for (int r = 0; r < glyph.h; r += 1) {
+            for (int c = 0; c < glyph.w; c += 1) {
+                int at = r * glyph.w + c;
+                bool on = glyph.bits == NULL ? (r == 0 || r == glyph.h - 1 || c == 0 || c == glyph.w - 1)
+                                             : ((glyph.bits[at / 8] >> (7 - at % 8)) & 1);
+                for (int dx = 0; on && dx <= (bold ? 1 : 0); dx += 1) {
+                    int px = x + glyph.xoff + c + dx;
+                    int py = top + r;
+                    if (px >= 0 && px < DISPLAY_WIDTH && py >= 0 && py < DISPLAY_HEIGHT) {
+                        views_grey[py * DISPLAY_WIDTH + px] = 0;
+                    }
+                }
             }
-            bool edge = !views_bubble_at(x + 1, y) || !views_bubble_at(x - 1, y) || !views_bubble_at(x, y + 1) ||
-                        !views_bubble_at(x, y - 1);
-            frame_set(x, y, edge);
+        }
+        x += glyph.dx + (bold ? 1 : 0);
+    }
+}
+
+
+void views_hello_frame(int f) {
+    if (views_grey == NULL) {
+        views_grey = heap_caps_malloc(DISPLAY_WIDTH * DISPLAY_HEIGHT, MALLOC_CAP_SPIRAM);
+        views_ink = heap_caps_malloc(DISPLAY_WIDTH * DISPLAY_HEIGHT * sizeof(uint16_t), MALLOC_CAP_SPIRAM);
+        if (views_grey == NULL || views_ink == NULL) {
+            return;
         }
     }
-    // Two strokes of surprise at its corner
-    static const int strokes[][2] = {{1, 1}, {2, 2}, {5, 0}, {5, 1}};
-    for (size_t idx = 0; idx < sizeof(strokes) / sizeof(strokes[0]); idx += 1) {
-        frame_set(strokes[idx][0], strokes[idx][1], true);
+    memset(views_grey, 255, DISPLAY_WIDTH * DISPLAY_HEIGHT);
+    memset(views_ink, 0, DISPLAY_WIDTH * DISPLAY_HEIGHT * sizeof(uint16_t));
+
+    // Her: each lit pixel's ink shared between the two rows its sub-pixel place falls across
+    int top = views_figure_top(f);
+    const uint8_t *art = figure_pose(views_pose_at(f));
+    int left = DISPLAY_WIDTH - FIGURE_SIZE - 2;
+    for (int r = 0; r < FIGURE_SIZE; r += 1) {
+        int y = top + r * 256;
+        int whole = y / 256;
+        int part = y % 256;
+        for (int c = 0; c < FIGURE_SIZE; c += 1) {
+            if (!(art[r * FIGURE_ROW_BYTES + c / 8] & (0x80u >> (c % 8)))) {
+                continue;
+            }
+            if (whole >= 0 && whole < DISPLAY_HEIGHT) {
+                views_ink[whole * DISPLAY_WIDTH + left + c] += (uint16_t) (256 - part);
+            }
+            if (part != 0 && whole + 1 >= 0 && whole + 1 < DISPLAY_HEIGHT) {
+                views_ink[(whole + 1) * DISPLAY_WIDTH + left + c] += (uint16_t) part;
+            }
+        }
     }
-    int x = views_bubble_name_x;
-    x += text_draw(&font_body, x, views_bubble_cy - 1, views_bubble_name, views_bubble_name_n, true, true,
-                   DISPLAY_WIDTH);
-    if (views_bubble_ellipsis) {
-        static const uint32_t dots[] = {0x2026};
-        text_draw(&font_body, x, views_bubble_cy - 1, dots, 1, true, true, DISPLAY_WIDTH);
+    for (int at = 0; at < DISPLAY_WIDTH * DISPLAY_HEIGHT; at += 1) {
+        if (views_ink[at] != 0) {
+            int ink = views_ink[at] < 256 ? views_ink[at] : 256;
+            views_grey[at] = (uint8_t) (255 - ink * 255 / 256);
+        }
     }
-    text_draw_utf8(&font_small, views_bubble_words_x, views_bubble_cy + 10, VIEWS_HELLO_WORDS, true, false);
+
+    // The bubble, faded in over her
+    int alpha = views_bubble_alpha(f);
+    if (alpha > 0) {
+        for (int y = 0; y < BUBBLE_ROWS; y += 1) {
+            for (int x = 0; x < DISPLAY_WIDTH; x += 1) {
+                if (!views_bubble_at(x, y)) {
+                    continue;
+                }
+                bool edge = !views_bubble_at(x + 1, y) || !views_bubble_at(x - 1, y) || !views_bubble_at(x, y + 1) ||
+                            !views_bubble_at(x, y - 1);
+                views_grey_blend(x, y, edge ? 0 : 255, alpha);
+            }
+        }
+        static const int strokes[][2] = {{1, 1}, {2, 2}, {5, 0}, {5, 1}};
+        for (size_t idx = 0; idx < sizeof(strokes) / sizeof(strokes[0]); idx += 1) {
+            views_grey_blend(strokes[idx][0], strokes[idx][1], 0, alpha);
+        }
+        // The name typed, a character at a time (its ellipsis the last), then the words
+        uint32_t name[sizeof(views_bubble_name) / sizeof(views_bubble_name[0]) + 1];
+        size_t n = views_bubble_name_n;
+        memcpy(name, views_bubble_name, n * sizeof(uint32_t));
+        if (views_bubble_ellipsis) {
+            name[n++] = 0x2026;
+        }
+        size_t shown = 0;
+        if (f > HELLO_FADE_END) {
+            shown = ((size_t) (f - HELLO_FADE_END) * n + (HELLO_TYPE_END - HELLO_FADE_END) - 1) /
+                    (HELLO_TYPE_END - HELLO_FADE_END);
+            shown = shown < n ? shown : n;
+        }
+        views_grey_text(&font_body, views_bubble_name_x, views_bubble_cy - 1, name, shown, true);
+        if (f > HELLO_TYPE_END) {
+            uint32_t words[32];
+            size_t words_n = views_utf8(VIEWS_HELLO_WORDS, words, 32);
+            views_grey_text(&font_small, views_bubble_words_x, views_bubble_cy + 10, words, words_n, false);
+        }
+    }
+    frame_clear();
+    frame_grey(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, views_grey);
 }

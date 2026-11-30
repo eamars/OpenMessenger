@@ -17,7 +17,7 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
   asked and undone; back to the list (`test 0`). Nothing on the unit is stored.
 - `gate2`: ADR-001's gate 2, the pager without a network. **It erases the unit's messages.** Every screen it meets
   is compared with tools/ui_mock/pager_12864.py's picture of what the unit says it shows (`@screen`), pixel for
-  pixel: the hello at its step, a message at its line and rule, the list at its focus. On the way: the flow (hello,
+  pixel: the hello at its frame (in grey, ADR-003), a message at its line and rule, the list at its focus. On the way: the flow (hello,
   message, list, the 30 s), the knob in each, messages that arrive together, the limits, a restart, the 64 kept of
   70 more, and a write cut half way. About two minutes.
 - `gate3`: ADR-001's gate 3 from this PC, the unit set up and on the PC's network: the API over HTTP (the index, a
@@ -68,6 +68,7 @@ from test_12864 import test_screen  # noqa: E402
 import pager_12864 as mock  # noqa: E402
 import menu_12864 as menu_mock  # noqa: E402
 import clock_12864 as clock_mock  # noqa: E402
+import hello_12864 as hello_mock  # noqa: E402
 
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
@@ -335,8 +336,7 @@ class Gate2:
             m = by_id.get(int(args["id"]))
             if m is None:
                 return None
-            top, pose, bubble = mock.HELLO_STEPS[int(args["step"])]
-            return mock.hello_view(self.faces, m["from"], pose=pose, top=top, words=bubble)
+            return hello_mock.hello_frame(self.faces, m["from"], int(args["frame"]))
         return None
 
     def check(self, label, expect_kind=None):
@@ -400,7 +400,7 @@ class Gate2:
         self.wait_screen("hello", 0.5)
         u.note(f"the hello began within {(time.monotonic() - posted) * 1000:.0f} ms of the post's reply")
         self.check("hello just after", "hello")
-        time.sleep(0.7)
+        # A snap of grey is 8 KB over the console, about a second: the next lands as the bubble has come
         self.check("hello with its bubble", "hello")
         self.wait_screen("read", HELLO_S + 1.0)
         self.check("the message after its hello", f"read id={first} ")
