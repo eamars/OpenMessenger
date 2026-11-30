@@ -30,16 +30,18 @@ esp_err_t figure_init(void);
  */
 const uint8_t *figure_pose(figure_pose_t pose);
 
-// The hello's figure in grey (ADR-003): the owner's picture, 48 x 48, ahead and blinking
-typedef enum {
-    FIGURE_GREY_AHEAD = 0,
-    FIGURE_GREY_BLINK,
-    FIGURE_GREY_POSES,
-} figure_grey_pose_t;
+// The hello's figure in grey (ADR-003): the owner's picture, square poses read from the file (ahead, then a blink's
+// frames, eyes closing to shut), at most FIGURE_GREY_MAX a side and FIGURE_GREY_POSES_MAX poses
+#define FIGURE_GREY_MAX 64
+#define FIGURE_GREY_POSES_MAX 4
+
+// The grey poses' side, and how many there are
+int figure_grey_size(void);
+int figure_grey_poses(void);
 
 /**
- * A grey pose: FIGURE_SIZE rows of FIGURE_SIZE bytes, 0 black to 255 the glass.
+ * A grey pose: figure_grey_size() rows of as many bytes, 0 black to 255 the glass.
  */
-const uint8_t *figure_grey(figure_grey_pose_t pose);
+const uint8_t *figure_grey(int pose);
 
 #endif  // FIGURE_H_

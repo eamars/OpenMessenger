@@ -284,24 +284,36 @@ static uint16_t *views_ink;         // her darkness a pixel, in 1/256 of a grey:
 
 
 // Her top row in 1/256 px at frame f: the rise (eased out), the breath, the dip (eased in)
-static int views_figure_top(int f) {
+static int views_figure_top(int f, int size) {
+    int rest = (DISPLAY_HEIGHT - size) * 256;
     if (f <= HELLO_RISE_END) {
         int p = f * 1024 / HELLO_RISE_END;
         int64_t q = 1024 - p;
         int eased = 1024 - (int) (q * q * q / 1048576);
-        return 64 * 256 - 12 * eased;
+        return DISPLAY_HEIGHT * 256 - size * 256 * eased / 1024;
     }
     if (f <= HELLO_BREATH_END) {
         int phase = (f - HELLO_RISE_END - 1) % 30;
-        return 16 * 256 - (15 - abs(phase - 15)) * 128 / 15;
+        return rest - (15 - abs(phase - 15)) * 128 / 15;
     }
     int k = f - HELLO_BREATH_END;
-    return 16 * 256 + 24 * 256 * k * k / 36;
+    return rest + 24 * 256 * k * k / 36;
 }
 
 
-static figure_grey_pose_t views_pose_at(int f) {
-    return (f >= 32 && f <= 34) || (f >= 48 && f <= 50) ? FIGURE_GREY_BLINK : FIGURE_GREY_AHEAD;
+// Her pose at frame f: ahead (0), or a blink's frame: closing through the poses, shut for two frames, opening
+static int views_pose_at(int f) {
+    static const int blinks[] = {31, 46};
+    int shut = figure_grey_poses() - 1;
+    for (size_t idx = 0; idx < sizeof(blinks) / sizeof(blinks[0]) && shut > 0; idx += 1) {
+        int step = f - blinks[idx];
+        if (step < 0 || step > 2 * shut - 1) {
+            continue;
+        }
+        // 1, 2 .. shut, shut, shut - 1 .. 1
+        return step < shut ? step + 1 : (step == shut ? shut : 2 * shut - step);
+    }
+    return 0;
 }
 
 
@@ -359,15 +371,16 @@ void views_hello_frame(int f) {
     memset(views_ink, 0, DISPLAY_WIDTH * DISPLAY_HEIGHT * sizeof(uint16_t));
 
     // Her: each pixel's darkness (255 less its grey) shared between the two rows its sub-pixel place falls across
-    int top = views_figure_top(f);
+    int size = figure_grey_size();
+    int top = views_figure_top(f, size);
     const uint8_t *art = figure_grey(views_pose_at(f));
-    int left = DISPLAY_WIDTH - FIGURE_SIZE - 2;
-    for (int r = 0; r < FIGURE_SIZE; r += 1) {
+    int left = DISPLAY_WIDTH - size - 2;
+    for (int r = 0; r < size; r += 1) {
         int y = top + r * 256;
         int whole = y / 256;
         int part = y % 256;
-        for (int c = 0; c < FIGURE_SIZE; c += 1) {
-            int dark = 255 - art[r * FIGURE_SIZE + c];
+        for (int c = 0; c < size; c += 1) {
+            int dark = 255 - art[r * size + c];
             if (dark == 0) {
                 continue;
             }

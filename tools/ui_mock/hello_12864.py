@@ -8,15 +8,15 @@ same in C (main/ui/views.c's views_hello_frame) as here.
 
 writes a sheet of frames and an animated PNG of the whole hello (any browser plays it).
 
-She is the owner's picture in grey (fonts/claude_chan_grey.txt, made by tools/grey_probe/figure_grey.py): 48 x 48,
-ahead and blinking.
+She is the owner's picture in grey (fonts/claude_chan_grey.txt, made by tools/grey_probe/figure_grey.py): square
+poses, ahead then a blink's frames to shut, cut out on the glass, standing on the panel's bottom edge.
 
 The scene, 60 frames at 30 a second (the hello's 2 s, as before):
   0-17   she rises from below the panel to stand on its edge, eased out; between rows her edges are softer, a
          pixel's darkness shared between the two rows it falls across; settled she is sharp
   18-26  the bubble fades in over her
   27-38  her name types itself, a letter at a time; then "has a message!"
-  32-34  she blinks, and again at 48-50
+  31-34  she blinks (eyes closing through the blink's poses, shut for two frames, opening), and again at 46-49
   18-53  she breathes: half a pixel up and back in a second
   54-59  she dips, eased in, as the message comes
 """
@@ -39,31 +39,42 @@ RISE_END = 17           # the last frame of the rise
 FADE_END = 26           # of the bubble's fade
 TYPE_END = 38           # of the name's typing
 BREATH_END = 53
-FIGURE_X = W - 48 - 2
 STROKES = ((1, 1), (2, 2), (5, 0), (5, 1))
-AHEAD, BLINK = 0, 1
+# Her picture: square poses of SIZE x SIZE, a line a row of two hex digits a pixel, the poses one after another:
+# ahead, then the blink's frames, eyes closing to shut
 FIGURE_ROWS = (REPO / "fonts" / "claude_chan_grey.txt").read_text().split()
-FIGURE = [[[int(row[i:i + 2], 16) for i in range(0, 96, 2)] for row in FIGURE_ROWS[pose * 48:(pose + 1) * 48]]
-          for pose in range(2)]
+SIZE = len(FIGURE_ROWS[0]) // 2
+FIGURE = [[[int(row[i:i + 2], 16) for i in range(0, 2 * SIZE, 2)] for row in FIGURE_ROWS[pose * SIZE:(pose + 1) * SIZE]]
+          for pose in range(len(FIGURE_ROWS) // SIZE)]
+FIGURE_X = W - SIZE - 2
+# A blink: the poses through to shut and back, a frame each, shut for two (133 ms in all with three poses)
+BLINKS = (31, 46)
 
 
 def figure_top(f):
-    """Her top row in 1/256 px at frame f: the rise, the breath, the dip."""
+    """Her top row in 1/256 px at frame f: the rise (to stand on the panel's bottom edge), the breath, the dip."""
+    rest = (H - SIZE) * 256
     if f <= RISE_END:
         p = f * 1024 // RISE_END
         q = 1024 - p
         eased = 1024 - q * q * q // 1048576
-        return 64 * 256 - 12 * eased
+        return H * 256 - SIZE * 256 * eased // 1024
     if f <= BREATH_END:
         phase = (f - RISE_END - 1) % 30
-        return 16 * 256 - (15 - abs(phase - 15)) * 128 // 15
+        return rest - (15 - abs(phase - 15)) * 128 // 15
     k = f - BREATH_END
-    return 16 * 256 + 24 * 256 * k * k // 36
+    return rest + 24 * 256 * k * k // 36
 
 
 def pose_at(f):
-    """Her pose at frame f."""
-    return BLINK if 32 <= f <= 34 or 48 <= f <= 50 else AHEAD
+    """Her pose at frame f: ahead, or a blink's frame (closing through the poses, shut for two frames, opening)."""
+    shut = len(FIGURE) - 1
+    for start in BLINKS:
+        step = f - start
+        sequence = list(range(1, shut + 1)) + [shut] + list(range(shut - 1, 0, -1))
+        if 0 <= step < len(sequence):
+            return sequence[step]
+    return 0
 
 
 def bubble_alpha(f):
@@ -183,7 +194,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     faces = pager.Faces(pager.BODY_12, pager.SMALL_10)
     frames = [hello_frame(faces, "Claude", f) for f in range(FRAMES)]
-    picked = [2, 6, 10, 17, 20, 24, 29, 33, 38, 44, 51, 57]
+    picked = [2, 6, 10, 17, 24, 29, 31, 32, 34, 38, 44, 57]
     write_sheet(args.out / "hello_12864.png", [frames[f] for f in picked],
                 [f"frame {f}, {f * 1000 // FPS} ms" for f in picked], CAPTION, scale=3, columns=4, bright=True)
     write_apng(args.out / "hello_12864_anim.png", frames + [frames[-1]] * 15)
