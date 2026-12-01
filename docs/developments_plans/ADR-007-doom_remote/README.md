@@ -1,6 +1,6 @@
 # ADR-007: Doom played with an Xbox controller
 
-Status: **Decided**, 2026-12-02. Asked for by the owner after ADR-006 (2026-12-01): "the ADR for control over WiFi for DOOM, or any means of control. I want you to propose a solution." First drafted as a page served over Wi-Fi; rewritten the next day around a controller paired with the unit, at the owner's word, once they said they have an Xbox Wireless Controller (model 1914). Approved by the owner the same day ("Approve"), with both recommendations, after two lines were added at their question: the pairing is the unit's, and the controller in the pager is left for later.
+Status: **Built**, 2026-12-02, on the owner's word after playing it with the controller ("turning works now, feels better. You can close the ADR"); nothing left. Built and proven on the unit the same day it was approved, both gates in one sitting ([progress.md](progress.md)); what the unit taught on the way (Doom as the controller's GATT client itself, the data cache at 32 KB, the sticks as the mouse, the HUD over the game) is there. Decided 2026-12-02. Asked for by the owner after ADR-006 (2026-12-01): "the ADR for control over WiFi for DOOM, or any means of control. I want you to propose a solution." First drafted as a page served over Wi-Fi; rewritten the next day around a controller paired with the unit, at the owner's word, once they said they have an Xbox Wireless Controller (model 1914). Approved by the owner the same day ("Approve"), with both recommendations, after two lines were added at their question: the pairing is the unit's, and the controller in the pager is left for later.
 
 ## What we want
 
@@ -53,8 +53,8 @@ As Doom's own keys, into the same queue as the serial port's and the knob's. In 
 
 | Control | Doom |
 |---|---|
-| Left stick | walk forward and back, strafe left and right; pushed to the edge, run |
-| Right stick, sideways | turn (gate 1 as keys; gate 2 smooth, by how far it is pushed) |
+| Left stick | walk forward and back by how far it is pushed, up to Doom's walking speed; strafe left and right. As built: clicked in, run (pushed to the edge was the plan; too fast for the glass, the owner) |
+| Right stick, sideways | turn by how far it is pushed (as built from the start: gate 2's turning came with gate 1) |
 | Right trigger | fire |
 | A | use (doors, switches) |
 | Left and right bumpers | the previous and next weapon the player holds |
