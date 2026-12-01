@@ -17,6 +17,10 @@
 
 Each equal to the WAD's, white (`ffffff`) after each. The rest of the run as before: demos 56.9, 56.6, 54.3 frames a second, every level at 35, the HUD and the menus equal to their mocks. The pager's `menu` run (`logs/rc/20261201-235020`) PASS with the board's change, its LEDs `ffffff,0f0f0f,0f0f0f`.
 
-## Left
+## Closed, Built (2026-12-01)
+
+The owner at the glass: "Looks right, close it and merge". The backlight's order (RGB) confirmed, Doom's own strength kept. Nothing left. `adr-006-doom-tints` merged into `main`.
+
+## What was left before the owner's look
 
 The owner at the glass, in Doom: red reads as red, gold as gold, green as green (if not, the backlight's order is not RGB, and `led` on the pager's console with `ff0000`, `00ff00`, `0000ff` finds it); whether the tints read, and whether Doom's own strength (a heavy hit lights the backlight `ff1d1d`) is right or wants scaling. To see them: E1M1 played (a hurt from the first imps, the armour and clips), or Doom's console `flash damage 64`, `flash bonus 32`, `flash suit 400`. That closes the ADR, or names what to change.
