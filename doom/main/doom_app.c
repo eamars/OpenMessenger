@@ -18,6 +18,7 @@
 #include "display_settings.h"
 #include "doom_cfg.h"
 #include "doom_console.h"
+#include "doom_pad.h"
 #include "doom_port.h"
 #include "doom_video.h"
 
@@ -80,6 +81,11 @@ void app_main(void) {
     ESP_ERROR_CHECK(doom_video_init() ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(doom_console_start());
     ESP_ERROR_CHECK(doom_port_init());
+    // The controller (ADR-007): without Bluetooth, Doom plays on by the knob and the console
+    esp_err_t pad = doom_pad_start();
+    if (pad != ESP_OK) {
+        ESP_LOGE(TAG, "No controller: %s", esp_err_to_name(pad));
+    }
 
     ESP_LOGI(TAG, "Started: internal RAM free %u, PSRAM free %u",
              (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),

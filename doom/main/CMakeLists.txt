@@ -1,9 +1,9 @@
 # Doom's firmware (ADR-004): the layer under PrBoom (its I_ functions), the console and the start. PrBoom's own data,
 # prboom.wad, is built in; the IWAD is read from its partition
 idf_component_register(
-    SRCS doom_app.c doom_console.c doom_font.c doom_hud.c doom_menu.c doom_port.c doom_save.c i_main.c i_network.c i_sound.c i_system.c i_video.c
+    SRCS doom_app.c doom_console.c doom_font.c doom_hud.c doom_menu.c doom_pad.c doom_port.c doom_save.c i_main.c i_network.c i_sound.c i_system.c i_video.c
     INCLUDE_DIRS .
-    REQUIRES prboom board mini12864 esp_partition app_update esp_driver_uart esp_timer heap nvs_flash vfs
+    REQUIRES prboom board mini12864 esp_partition app_update esp_driver_uart esp_timer heap nvs_flash vfs bt esp_hid
     EMBED_FILES ../components/prboom/data/prboom.wad
     # Whole: the engine calls this layer (I_ functions) from its own library, which the linker reads after this one
     WHOLE_ARCHIVE)

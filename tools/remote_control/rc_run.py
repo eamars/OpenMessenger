@@ -51,6 +51,13 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
   Doom again and a forced crash, and the pager back. The snaps in doom.png, the measurements in doom.json. Doom's
   firmware must be in the second slot (scripts\\flash_doom.ps1). About five minutes.
 
+- `pad`: ADR-007's Xbox controller in Doom, with a person holding it at the unit: into Doom if the pager is up; the
+  pairing dropped (`pad forget`) and the controller paired by its pair button; on E1M1, each control asked for in
+  turn and the key Doom received checked (`pad watch`), in the game and in Doom's menu; the right stick's turn both
+  ways; the controller turned off while the trigger is held, every key let go and "Controller lost"; on again, the
+  reconnection timed; Doom left for the pager and entered again, the controller found without pairing. The
+  measurements in pad.json. About five minutes, most of it the person's.
+
 A snap of a one-bit screen is `mono_rows`, of a screen with grey `grey8` (ADR-003): a byte a pixel as drawn, compared
 with a mock-up's GreyPanel byte for byte.
 
@@ -86,7 +93,7 @@ import doom_12864 as doom_mock  # noqa: E402
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
 REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo|lvgl|doom|"
-                       r"timedemo|hud|menu|menurow)(?:\b|$)")
+                       r"timedemo|hud|menu|menurow|pad)(?:\b|$)")
 # Doom's keys by their codes (doom/components/prboom/include/doomdef.h's KEYD_), and its default bindings
 DOOM_KEYS = {"up": 0xad, "down": 0xaf, "left": 0xac, "right": 0xae, "escape": 27, "enter": 13, "map": 9,
              "fire": 0x80 + 0x1d, "use": 0x20, "run": 0x80 + 0x36, "y": ord("y"), "n": ord("n")}
@@ -1713,6 +1720,179 @@ class DoomRun:
         return self.failures
 
 
+class PadRun(DoomRun):
+    """
+    ADR-007's controller, with a person holding it: every prompt says what to do, and the run waits for the key Doom
+    received from it (`@padkey`, printed while `pad watch 1`).
+    """
+
+    PROMPT_S = 30.0
+    KEYS_GAME = [
+        ("Push the LEFT stick UP a little, and let go", [DOOM_KEYS["up"]]),
+        ("Pull the LEFT stick DOWN a little, and let go", [DOOM_KEYS["down"]]),
+        ("Push the LEFT stick LEFT a little, and let go", [ord(",")]),
+        ("Push the LEFT stick RIGHT a little, and let go", [ord(".")]),
+        ("Push the LEFT stick UP all the way to its edge, and let go", [DOOM_KEYS["run"]]),
+        ("Pull the RIGHT TRIGGER, and let go", [DOOM_KEYS["fire"]]),
+        ("Press A, and let go", [DOOM_KEYS["use"]]),
+        ("Press the RIGHT BUMPER, and let go", [ord(str(n)) for n in range(1, 8)]),
+        ("Press the LEFT BUMPER, and let go", [ord(str(n)) for n in range(1, 8)]),
+        ("Press VIEW (the left small button), and let go: the map", [DOOM_KEYS["map"]]),
+        ("Press VIEW again, to close the map", [DOOM_KEYS["map"]]),
+        ("Press MENU (the right small button), and let go: Doom's menu opens", [DOOM_KEYS["escape"]]),
+    ]
+    KEYS_MENU = [
+        ("Press the D-pad DOWN, and let go", [DOOM_KEYS["down"]]),
+        ("Press the D-pad UP, and let go", [DOOM_KEYS["up"]]),
+        ("Press A, and let go: the episode menu opens", [DOOM_KEYS["enter"]]),
+        ("Press B, and let go: back to the main menu", [127]),
+        ("Press MENU, and let go: the menu closes", [DOOM_KEYS["escape"]]),
+    ]
+
+    def __init__(self, unit):
+        super().__init__(unit)
+        self.measured = {"keys": {}}
+
+    def pad(self):
+        line = next(text for text in self.unit.must("pad") if text.startswith("@pad "))
+        return dict(word.split("=", 1) for word in line.split()[1:])
+
+    def ask(self, text):
+        self.unit.note(f">>> {text}")
+
+    def wait_pad(self, state, timeout):
+        """Seconds until the controller's state is `state`, or None at the timeout."""
+        start = time.monotonic()
+        while time.monotonic() - start < timeout:
+            if self.pad()["state"] == state:
+                return time.monotonic() - start
+            time.sleep(0.5)
+        return None
+
+    def key_pair(self, codes, timeout):
+        """The first key of `codes` pressed, and its release. Returns (code, seconds held) or None."""
+        wanted = "|".join(str(code) for code in codes)
+        down = self.wait_line(rf"@padkey down ({wanted})\b", timeout)
+        if not down:
+            return None
+        pressed = time.monotonic()
+        code = down.group(1)
+        if not self.wait_line(rf"@padkey up {code}\b", timeout):
+            return None
+        return int(code), time.monotonic() - pressed
+
+    def control(self, text, codes):
+        self.ask(text)
+        got = self.key_pair(codes, self.PROMPT_S)
+        if got is None:
+            self.fail(f"{text}: no key {codes} pressed and let go in {self.PROMPT_S:.0f} s")
+            return
+        self.unit.note(f"  key {got[0]} pressed and let go after {got[1]:.2f} s")
+        self.measured["keys"][text] = got[0]
+
+    def turn(self, text, sign):
+        self.ask(text)
+        deadline = time.monotonic() + self.PROMPT_S
+        most = 0
+        while time.monotonic() < deadline:
+            turn = int(self.pad()["turn"])
+            most = turn if abs(turn) > abs(most) else most
+            if most * sign >= 100:
+                break
+            time.sleep(0.2)
+        if most * sign <= 0:
+            self.fail(f"{text}: no turn that way ({most})")
+        self.unit.note(f"  the turn reached {most} a tic")
+        self.measured.setdefault("turn_most", []).append(most)
+
+    def run(self):
+        if self.in_pager(3.0):
+            self.enter()
+        self.stats()
+        self.unit.must("pad forget")
+        time.sleep(1.0)
+        if int(self.pad()["bonded"]) != 0:
+            self.fail("pad forget: a pairing is still kept")
+
+        self.ask("Hold the controller's PAIR button (on its top, by the USB port) until the Xbox logo flashes fast")
+        took = self.wait_pad("connected", 90.0)
+        if took is None:
+            raise RuntimeError("the controller did not connect in 90 s")
+        time.sleep(2.0)
+        pad = self.pad()
+        self.unit.note(f"paired in {took:.1f} s: {pad['name']} {pad['addr']}, interval {pad['interval_us']} us, "
+                       f"battery {pad['battery']}%, {pad['bonded']} pairing kept")
+        self.measured.update(paired_s=round(took, 1), name=pad["name"], interval_us=int(pad["interval_us"]),
+                             battery=int(pad["battery"]))
+        if int(pad["bonded"]) != 1:
+            self.fail(f"after pairing: {pad['bonded']} pairings kept, not 1")
+        if int(pad["reports"]) == 0:
+            self.fail("after pairing: no report read")
+
+        self.unit.must("warp 1 1")
+        time.sleep(3.0)
+        self.unit.must("pad watch 1")
+        for text, codes in self.KEYS_GAME + self.KEYS_MENU:
+            self.control(text, codes)
+        self.unit.must("pad watch 0")
+        self.turn("Push the RIGHT stick RIGHT all the way, and hold it until told", 1)
+        self.ask("Let go")
+        self.turn("Push the RIGHT stick LEFT all the way, and hold it until told", -1)
+        self.ask("Let go")
+        time.sleep(1.0)
+
+        # Lost: a key held as the controller goes, let go by Doom, not by the person
+        self.unit.must("pad watch 1")
+        self.ask("Pull the RIGHT TRIGGER and keep it pulled; then hold the XBOX button until the controller turns off")
+        if not self.wait_line(rf"@padkey down {DOOM_KEYS['fire']}\b", self.PROMPT_S):
+            self.fail("lost: the trigger was not pulled")
+        elif not self.wait_line(rf"@padkey up {DOOM_KEYS['fire']}\b", 60.0):
+            self.fail("lost: the trigger's key was never let go")
+        else:
+            state = self.pad()["state"]
+            if state == "connected":
+                self.fail("lost: the trigger was let go while the controller was still connected")
+            else:
+                self.unit.note(f"  the trigger's key let go as the controller went ({state})")
+        self.unit.must("pad watch 0")
+        _, hud = self.snap("controller lost")
+        if "lost" not in hud["message"].lower():
+            self.fail(f"lost: the message is {hud['message']!r}, not 'Controller lost'")
+
+        self.ask("Press the XBOX button to turn the controller on again")
+        took = self.wait_pad("connected", 60.0)
+        if took is None:
+            self.fail("the controller did not come back in 60 s")
+        else:
+            self.unit.note(f"  connected again {took:.1f} s after the prompt")
+            self.measured["reconnect_s"] = round(took, 1)
+
+        # Through the pager and back: the pairing kept in NVS
+        self.unit.must("quit")
+        if not self.in_pager(40.0):
+            raise RuntimeError("quit: the pager does not answer in 40 s")
+        self.enter()
+        self.ask("If the controller's logo is off, press the XBOX button")
+        took = self.wait_pad("connected", 60.0)
+        pad = self.pad()
+        if took is None:
+            self.fail("after a trip to the pager: the controller was not found in 60 s")
+        elif int(pad["bonded"]) != 1:
+            self.fail(f"after a trip to the pager: {pad['bonded']} pairings kept")
+        else:
+            self.unit.note(f"  found again without pairing {took:.1f} s after Doom started")
+            self.measured["found_after_restart_s"] = round(took, 1)
+
+        stats = self.stats()
+        self.measured.update(internal_least=int(stats["internal_least"]), psram_least=int(stats["psram_least"]))
+        self.unit.note(f"internal RAM at its least {stats['internal_least']}, PSRAM {stats['psram_least']}")
+        if self.pictures:
+            save_panels(self.unit.session / "pad.png", self.pictures, self.captions)
+        (self.unit.session / "pad.json").write_text(json.dumps(self.measured, indent=2), encoding="utf-8")
+        self.unit.note(f"measured: {json.dumps(self.measured)}")
+        return self.failures
+
+
 def run_watch(unit, seconds):
     last = None
     end = time.monotonic() + seconds
@@ -1740,6 +1920,7 @@ def main():
     sub.add_parser("idle")
     sub.add_parser("demos")
     sub.add_parser("doom")
+    sub.add_parser("pad")
     look = sub.add_parser("look")
     look.add_argument("--photo", type=Path, help="a photo for the photo and the pan (any format Windows reads)")
     setup = sub.add_parser("setup")
@@ -1785,6 +1966,8 @@ def main():
             failures = run_look(unit, args.photo)
         elif args.action == "doom":
             failures = DoomRun(unit).run()
+        elif args.action == "pad":
+            failures = PadRun(unit).run()
         elif args.action == "watch":
             run_watch(unit, args.seconds)
     except Exception as error:  # noqa: BLE001 - any failure is the run's verdict

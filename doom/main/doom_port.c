@@ -19,6 +19,7 @@
 
 #include "doom_cfg.h"
 #include "doom_hud.h"
+#include "doom_pad.h"
 #include "doom_port.h"
 #include "doom_video.h"
 
@@ -237,6 +238,7 @@ static void doom_port_answer(const doom_ask_t *ask) {
 // Each of the game's tics: the keys and the request waiting, as events for the engine
 void I_StartTic(void) {
     doom_port_knob();
+    doom_pad_tic();
     doom_key_t key;
     while (xQueueReceive(doom_keys, &key, 0) == pdTRUE) {
         event_t event = {.type = key.down ? ev_keydown : ev_keyup, .data1 = key.code};

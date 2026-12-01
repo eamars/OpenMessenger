@@ -21,6 +21,7 @@
 #include "doom_cfg.h"
 #include "doom_console.h"
 #include "doom_hud.h"
+#include "doom_pad.h"
 #include "doom_port.h"
 #include "doom_video.h"
 
@@ -147,6 +148,46 @@ static void doom_console_snap(void) {
 }
 
 
+// The controller (ADR-007): `pad` its state in one line; `pad forget` drops its pairing; `pad watch <0|1>` prints
+// each key it presses or lets go (@padkey)
+static void doom_console_pad(char *args) {
+    static const char *const states[] = {"off", "looking", "connecting", "connected"};
+    char *what = strtok(args, " ");
+    if (what != NULL && strcmp(what, "forget") == 0) {
+        doom_pad_forget();
+        doom_console_ok();
+        return;
+    }
+    if (what != NULL && strcmp(what, "watch") == 0) {
+        char *on = strtok(NULL, " ");
+        if (on == NULL || (strcmp(on, "0") != 0 && strcmp(on, "1") != 0)) {
+            doom_console_err("pad watch <0|1>");
+            return;
+        }
+        doom_pad_watch(on[0] == '1');
+        doom_console_ok();
+        return;
+    }
+    if (what != NULL) {
+        doom_console_err("pad, pad forget or pad watch <0|1>");
+        return;
+    }
+    doom_pad_status_t pad;
+    doom_pad_status(&pad);
+    char last[2 * sizeof(pad.last) + 1];
+    for (size_t i = 0; i < sizeof(pad.last); i++) {
+        snprintf(last + 2 * i, 3, "%02x", pad.last[i]);
+    }
+    printf("@pad state=%s name=%s addr=%02x:%02x:%02x:%02x:%02x:%02x interval_us=%lu battery=%d bonded=%d "
+           "reports=%lu ignored=%lu lx=%d ly=%d rx=%d ry=%d lt=%d rt=%d hat=%d buttons=%03lx turn=%d last=%s\n",
+           states[pad.state], pad.name[0] != '\0' ? pad.name : "-", pad.addr[0], pad.addr[1], pad.addr[2],
+           pad.addr[3], pad.addr[4], pad.addr[5], (unsigned long) pad.interval_us, pad.battery, pad.bonded,
+           (unsigned long) pad.reports, (unsigned long) pad.ignored, pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt,
+           pad.hat, (unsigned long) pad.buttons, pad.turn, last);
+    doom_console_ok();
+}
+
+
 static void doom_console_key(char *args) {
     char *how = strtok(args, " ");
     char *code = strtok(NULL, " ");
@@ -212,6 +253,7 @@ static void doom_console_help(void) {
     printf("@help save <0-7>, load <0-7>: the game saved to a slot, or loaded from it, by PrBoom's own save\n");
     printf("@help term: a plain serial terminal's keys, roughly: each a short press, f fires; Ctrl+] back here\n");
     printf("@help press <cw|ccw|click|back> [n]: as if the knob or Back gave it, n times, a tenth of a second apart\n");
+    printf("@help pad: the Xbox controller's state; pad forget drops its pairing; pad watch <0|1> prints its keys\n");
     printf("@help quit: back to the pager\n");
     printf("@help crash: a deliberate fault, which also comes back to the pager\n");
     printf("@help flash <damage|bonus|suit> <tics>: the player's flash as if hurt, given a pick-up or in the suit, "
@@ -227,6 +269,9 @@ static void doom_console_run(char *line) {
     }
     if (strcmp(line, "key") == 0) {
         doom_console_key(args != NULL ? args : "");
+    }
+    else if (strcmp(line, "pad") == 0) {
+        doom_console_pad(args != NULL ? args : "");
     }
     else if (strcmp(line, "press") == 0) {
         doom_console_press(args != NULL ? args : "");
