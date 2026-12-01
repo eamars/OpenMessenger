@@ -90,6 +90,6 @@ The owner, having played: "ADR-004 works pretty good, except for the in game men
 
 **Smaller faces, looked at and declined (2026-12-01):** the owner asked for each of Doom's faces a size smaller, the bars and the questions taking too much room. A mock-up sheet compared the HUD, the messages, the menus and a question in Adobe Helvetica 8 px (75 dpi) and X.Org's misc-fixed 5x8, 5x7 and 4x6, the layout shrinking with each (X.Org's 75-dpi Helvetica 10 px has the same 8 px capitals as now). The owner kept the current faces ("too bad... just keep the current font").
 
-## Left
+## Closed, Built (2026-12-01)
 
-The owner, at the unit: E1M1 played from the PC with `tools/doom_keys/doom_keys.py` to its exit, and what only the glass shows judged: the tone (Doom's gamma step 3 and the driver's curve), the HUD, the world's proportions, how much the glass smears at 35 frames a second, and the menus as text. That closes the ADR, or names what to change.
+The owner played Doom on the unit ("ADR-004 works pretty good, except for the in game menu"); the menus were redrawn as text, and after them: "Looks good. And I'm happy to merge". Nothing left. `adr-004-doom` merged into `main`.
