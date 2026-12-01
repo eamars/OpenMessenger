@@ -168,8 +168,21 @@ static void doom_console_pad(char *args) {
         doom_console_ok();
         return;
     }
+    if (what != NULL && strcmp(what, "seen") == 0) {
+        doom_pad_seen_t seen[DOOM_PAD_SEEN_MAX];
+        int count = doom_pad_seen_list(seen, DOOM_PAD_SEEN_MAX);
+        for (int i = 0; i < count; i++) {
+            const uint8_t *a = seen[i].addr;
+            printf("@padseen addr=%02x:%02x:%02x:%02x:%02x:%02x type=%u reports=%02x rssi=%d hid=%d appearance=%04x "
+                   "count=%lu name=%s\n", a[5], a[4], a[3], a[2], a[1], a[0], seen[i].addr_type, seen[i].event_types,
+                   seen[i].rssi, seen[i].hid ? 1 : 0, seen[i].appearance, (unsigned long) seen[i].count,
+                   seen[i].name[0] != '\0' ? seen[i].name : "-");
+        }
+        doom_console_ok();
+        return;
+    }
     if (what != NULL) {
-        doom_console_err("pad, pad forget or pad watch <0|1>");
+        doom_console_err("pad, pad seen, pad forget or pad watch <0|1>");
         return;
     }
     doom_pad_status_t pad;

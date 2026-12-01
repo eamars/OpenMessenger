@@ -18,12 +18,11 @@
 // Key changes waiting for the game's next tic: a burst larger than this is dropped and counted
 #define DOOM_KEY_QUEUE_LENGTH 64
 
-// The Xbox controller over Bluetooth LE (ADR-007): the task that looks for it and connects, on core 0 with the
-// console; the HID host's event task, which reads its reports; the pairings NVS keeps (one is kept, the newest)
+// The Xbox controller over Bluetooth LE (ADR-007): the task that looks for it, connects and subscribes, on core 0
+// with the console; the pairings NVS keeps (one is kept, the newest)
 #define DOOM_PAD_TASK_STACK 4096
 #define DOOM_PAD_TASK_PRIORITY 4
 #define DOOM_PAD_TASK_CORE 0
-#define DOOM_PAD_EVENT_STACK 4096
 #define DOOM_PAD_BONDS_MAX 4
 
 // The LEDs as the pager's: the backlight white, the knob's LEDs a dull white

@@ -49,6 +49,25 @@ typedef struct {
 #define DOOM_PAD_BUTTON_RS (1u << 10)
 #define DOOM_PAD_BUTTON_SHARE (1u << 11)
 
+// An advertiser the scan heard, for `pad seen`
+#define DOOM_PAD_SEEN_MAX 8
+
+typedef struct {
+    uint8_t addr[6];            // least significant byte first, as NimBLE keeps it
+    uint8_t addr_type;
+    uint8_t event_types;        // bit n: an advertising report of type n heard (0 ADV_IND, 1 DIR_IND, 4 SCAN_RSP)
+    int8_t rssi;
+    bool hid;                   // it said it is a gamepad: its appearance, the HID service, or a name of "Xbox..."
+    uint16_t appearance;
+    uint32_t count;             // reports heard; 0 is an empty row
+    char name[24];
+} doom_pad_seen_t;
+
+/**
+ * What the scan has heard: up to DOOM_PAD_SEEN_MAX advertisers. Returns how many rows were copied.
+ */
+int doom_pad_seen_list(doom_pad_seen_t *out, int max);
+
 /**
  * Start Bluetooth and look for the controller. Doom plays on without it when Bluetooth does not start.
  */

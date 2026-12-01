@@ -29,7 +29,7 @@ CONFIG_FREERTOS_IN_IRAM=y
 # idle task only
 CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
 
-# The Xbox controller over Bluetooth LE (ADR-007): NimBLE, the lighter host, one connection.
+# The Xbox controller over Bluetooth LE (ADR-007): NimBLE, the lighter host, as a central only, one connection.
 # Its host's blocks from PSRAM, so it takes as little internal RAM as it can; its task on core 0, away from Doom's
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
@@ -38,10 +38,9 @@ CONFIG_BT_NIMBLE_PINNED_TO_CORE_0=y
 CONFIG_BT_NIMBLE_ROLE_CENTRAL=y
 CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
 CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
-# ESP-IDF's HID host on NimBLE is built only with its HID service, which needs the GATT server, which needs the
-# peripheral role: all three on, though Doom only connects to the controller as a central
-CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
-CONFIG_BT_NIMBLE_HID_SERVICE=y
+# Doom is the controller's GATT client itself (doom_pad.c): no GATT server, no advertising
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=n
 # The pairing kept in NVS, so Doom finds the controller again after a trip to the pager
 CONFIG_BT_NIMBLE_NVS_PERSIST=y
 # A controller paired elsewhere since asks to pair again: its old pairing is dropped and the new one made

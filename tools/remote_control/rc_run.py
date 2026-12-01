@@ -93,7 +93,7 @@ import doom_12864 as doom_mock  # noqa: E402
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
 REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo|lvgl|doom|"
-                       r"timedemo|hud|menu|menurow|pad)(?:\b|$)")
+                       r"timedemo|hud|menu|menurow|pad|padseen)(?:\b|$)")
 # Doom's keys by their codes (doom/components/prboom/include/doomdef.h's KEYD_), and its default bindings
 DOOM_KEYS = {"up": 0xad, "down": 0xaf, "left": 0xac, "right": 0xae, "escape": 27, "enter": 13, "map": 9,
              "fire": 0x80 + 0x1d, "use": 0x20, "run": 0x80 + 0x36, "y": ord("y"), "n": ord("n")}
@@ -1755,7 +1755,8 @@ class PadRun(DoomRun):
 
     def pad(self):
         line = next(text for text in self.unit.must("pad") if text.startswith("@pad "))
-        return dict(word.split("=", 1) for word in line.split()[1:])
+        # A value runs to the next key: the controller's name has spaces ("Xbox Wireless Controller")
+        return dict(re.findall(r"(\w+)=(.*?)(?= \w+=|$)", line[5:]))
 
     def ask(self, text):
         self.unit.note(f">>> {text}")
@@ -1817,6 +1818,8 @@ class PadRun(DoomRun):
         self.ask("Hold the controller's PAIR button (on its top, by the USB port) until the Xbox logo flashes fast")
         took = self.wait_pad("connected", 90.0)
         if took is None:
+            for line in self.unit.must("pad seen"):
+                self.unit.note(f"  heard: {line}")
             raise RuntimeError("the controller did not connect in 90 s")
         time.sleep(2.0)
         pad = self.pad()
