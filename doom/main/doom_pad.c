@@ -47,6 +47,8 @@ extern boolean messageNeedsInput;   // m_menu.c: and it asks yes or no
 // battery service, and a gamepad's appearance in an advertisement
 #define DOOM_PAD_UUID_HID 0x1812
 #define DOOM_PAD_UUID_REPORT 0x2a4d
+#define DOOM_PAD_UUID_REPORT_MAP 0x2a4b
+#define DOOM_PAD_UUID_HID_INFO 0x2a4a
 #define DOOM_PAD_UUID_REPORT_REF 0x2908
 #define DOOM_PAD_UUID_CCCD 0x2902
 #define DOOM_PAD_UUID_BATTERY 0x180f
@@ -507,6 +509,19 @@ static int doom_pad_read_done(uint16_t conn, const struct ble_gatt_error *error,
 }
 
 
+// A long read's pieces counted and dropped (the report map: its layout is known, but a host is expected to read it)
+static int doom_pad_long_read(uint16_t conn, const struct ble_gatt_error *error, struct ble_gatt_attr *attr,
+                              void *arg) {
+    uint32_t *length = arg;
+    if (error->status == 0 && attr != NULL) {
+        *length += OS_MBUF_PKTLEN(attr->om);
+        return 0;
+    }
+    doom_pad_op_done(error->status == BLE_HS_EDONE ? 0 : error->status);
+    return 0;
+}
+
+
 static int doom_pad_write_done(uint16_t conn, const struct ble_gatt_error *error, struct ble_gatt_attr *attr,
                                void *arg) {
     doom_pad_op_done(error->status);
@@ -534,6 +549,16 @@ static int doom_pad_subscribe(uint16_t conn) {
     for (int i = 0; i < doom_pad_chr_count; i++) {
         doom_pad_chrs[i].end_handle = i + 1 < doom_pad_chr_count ? doom_pad_chrs[i + 1].def_handle - 1
                                                                    : doom_pad_svc_end;
+    }
+    // The HID information and the report map read first, as every HID host does: the controller keeps blinking in
+    // pairing, and stops reporting after its first reports, until they are read
+    for (int i = 0; i < doom_pad_chr_count; i++) {
+        if (doom_pad_chrs[i].uuid == DOOM_PAD_UUID_REPORT_MAP || doom_pad_chrs[i].uuid == DOOM_PAD_UUID_HID_INFO) {
+            uint32_t length = 0;
+            rc = doom_pad_op_wait(ble_gattc_read_long(conn, doom_pad_chrs[i].val_handle, 0, doom_pad_long_read,
+                                                      &length));
+            ESP_LOGI(TAG, "Read %04x: %lu bytes (%d)", doom_pad_chrs[i].uuid, (unsigned long) length, rc);
+        }
     }
     doom_pad_input_t inputs[DOOM_PAD_INPUTS_MAX];
     int count = 0;
@@ -751,6 +776,7 @@ static void doom_pad_post(bool down, int code) {
     D_PostEvent(&event);
     if (doom_pad_watching) {
         printf("@padkey %s %d\n", down ? "down" : "up", code);
+        fflush(stdout);     // whole and at once: the run waits for it
     }
 }
 
