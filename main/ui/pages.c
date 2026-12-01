@@ -10,6 +10,7 @@
 #include "esp_check.h"
 #include "esp_timer.h"
 
+#include "doom_slot.h"
 #include "frame.h"
 #include "menu_nav.h"
 #include "menu_view.h"
@@ -239,6 +240,29 @@ static void pages_open_display(void) {
 }
 
 
+// Doom (ADR-004): the row says when the second slot holds none
+static void pages_doom_value(char *out, size_t room) {
+    snprintf(out, room, "%s", doom_slot_installed() ? "" : "not installed");
+}
+
+
+static void pages_no(char *out, size_t room) {
+    snprintf(out, room, "no");
+}
+
+
+static void pages_writes_it(char *out, size_t room) {
+    snprintf(out, room, "writes it");
+}
+
+
+// Play: a restart into Doom; it returns only when it cannot, and the dialog closes
+static void pages_play_doom(void) {
+    doom_slot_start();
+    menu_nav_back();
+}
+
+
 // --- The pages ----------------------------------------------------------------------------------------------------
 
 static const menu_row_t pages_confirm_rows[] = {
@@ -254,6 +278,33 @@ static const menu_page_t pages_confirm = {
 
 static void pages_open_confirm(void) {
     menu_nav_push(&pages_confirm);
+}
+
+
+// Doom (ADR-004), asked first: the pager is offline while Doom runs. Opens on Cancel
+static const menu_row_t pages_doom_rows[] = {
+    {.label = "The pager is offline", .kind = MENU_ROW_INFO},
+    {.label = "until Doom quits", .kind = MENU_ROW_INFO},
+    {.label = "Play", .kind = MENU_ROW_ACTION, .act = pages_play_doom},
+};
+static const menu_page_t pages_doom = {
+    .kind = MENU_PAGE_DIALOG, .id = "doom", .title = "Play Doom?",
+    .rows = pages_doom_rows, .row_count = sizeof(pages_doom_rows) / sizeof(pages_doom_rows[0]),
+};
+
+// Doom's card on a unit without it: what it lacks, and what writes it
+static const menu_row_t pages_no_doom_rows[] = {
+    {.label = "Installed", .kind = MENU_ROW_INFO, .value = pages_no},
+    {.label = "flash_doom.ps1", .kind = MENU_ROW_INFO, .value = pages_writes_it},
+};
+static const menu_page_t pages_no_doom = {
+    .kind = MENU_PAGE_NOTES, .id = "nodoom", .title = "Doom",
+    .rows = pages_no_doom_rows, .row_count = sizeof(pages_no_doom_rows) / sizeof(pages_no_doom_rows[0]),
+};
+
+
+static void pages_open_doom(void) {
+    menu_nav_push(doom_slot_installed() ? &pages_doom : &pages_no_doom);
 }
 
 
@@ -297,6 +348,7 @@ static const menu_row_t pages_menu_rows[] = {
     {.label = "Idle after", .kind = MENU_ROW_CHOICE, .value = pages_idle_words, .count = pages_idle_count,
      .option = pages_idle_option, .current = pages_idle_current, .choose = pages_idle_choose},
     {.label = "Display", .kind = MENU_ROW_ACTION, .act = pages_open_display, .opens = true},
+    {.label = "Doom", .kind = MENU_ROW_ACTION, .act = pages_open_doom, .opens = true, .value = pages_doom_value},
     {.label = "About", .kind = MENU_ROW_PAGE, .page = &pages_about},
 };
 static const menu_page_t pages_menu = {
@@ -392,13 +444,19 @@ void pages_draw(void) {
                  (unsigned long) pages_ui->idle_after(), joined);
     }
     else if (strcmp(screen.id, "menu") == 0) {
-        snprintf(what, sizeof(what), "menu focus=%s idle=%lu joined=%d", focus_word,
-                 (unsigned long) pages_ui->idle_after(), joined);
+        snprintf(what, sizeof(what), "menu focus=%s first=%d idle=%lu doom=%d joined=%d", focus_word, screen.first,
+                 (unsigned long) pages_ui->idle_after(), doom_slot_installed() ? 1 : 0, joined);
     }
     else if (strcmp(screen.id, "wifi") == 0) {
         const char *card = screen.focus < 0 ? "title" : (screen.button_reached ? "button" : "top");
         snprintf(what, sizeof(what), "wifi focus=%s state=%s signal=%d joined=%d", card,
                  wifi_state_name(pages_wifi.state), pages_signal, joined);
+    }
+    else if (strcmp(screen.id, "doom") == 0) {
+        snprintf(what, sizeof(what), "doom play=%d joined=%d", screen.softkey_focus == 1 ? 1 : 0, joined);
+    }
+    else if (strcmp(screen.id, "nodoom") == 0) {
+        snprintf(what, sizeof(what), "nodoom focus=%s joined=%d", screen.focus < 0 ? "title" : "top", joined);
     }
     else if (strcmp(screen.id, "confirm") == 0) {
         snprintf(what, sizeof(what), "confirm setup=%d joined=%d", screen.softkey_focus == 1 ? 1 : 0, joined);

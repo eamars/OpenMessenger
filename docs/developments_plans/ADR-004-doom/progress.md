@@ -64,3 +64,18 @@ So the full game fits, at full speed, with the WAD uncut: the game needs at most
 - Saved in slot 0 ("game saved."), quit to the pager, back into Doom, E1M5 entered, slot 0 loaded: E1M1 with 48 rounds and 100% health, as saved.
 
 Not run by the script: the owner playing E1M1 to its exit with `doom_keys.py`; that is theirs, at the glass.
+
+## Gate 3: at home on the unit (2026-12-01)
+
+**What was built:**
+- **The pager's menu** has a fifth row, Doom, between Display and About, mock-up first (`tools/ui_mock/menu_12864.py`, the sheet in ADR-002's `mockups/menu_12864.png`): the menu scrolls past four rows as the menu system already did. A click asks first, "Play Doom?", "The pager is offline / until Doom quits", opening on Cancel; Play restarts into Doom. On a unit whose second slot holds no Doom the row says "not installed" and a click opens Doom's card: "Installed: no", "flash_doom.ps1 writes it". The pager's `@screen` for the menu now says its first row and whether Doom is there (`menu focus= first= idle= doom= joined=`), and `doom` and `nodoom` for the two new pages.
+- **The knob and Back in Doom** (`doom_port.c`, read at each tic): in Doom's menu a turn moves, a click chooses, and answers yes to a question (Quit Game's); Back is Esc. In the game a turn turns the player, a click fires, Back opens the menu. A detent is a press held a moment (40 ms in the menu, 90 ms a turn, 120 ms a shot), so it spans a tic. Doom's console takes `press` as the pager's does.
+
+**Measured on the unit:**
+- `rc_run.py menu` (`logs/rc/20261201-135825`), VERDICT PASS: every page against its mock, now with the fifth row: About at the end with the list scrolled (`first=1`), the Doom row, "Play Doom?" on Cancel and turned to Play, Cancel back to the menu on Doom; Idle after and Display kept through a restart and set back.
+- `rc_run.py doom` (`logs/rc/20261201-140514`), VERDICT PASS: gates 1 and 2 as before (demos 57.0, 56.6, 54.4 frames a second), then out of Doom by the knob alone (Back, a turn up to Quit Game, a click, a click for yes: the pager back), and into Doom from the pager's menu by the knob alone (the row, the dialog, Play: drawing 3.8 s after the click); then a crash, back to the pager.
+- A unit without Doom (`ota_1` erased by `parttool.py`; `logs/rc/20261201-141057-nodoom`), PASS: the console's `doom` refused ("no Doom in the second slot: scripts\flash_doom.ps1 writes it") and the pager kept answering; the row "not installed" and the card, each against its mock. Doom was written back after (`flash_doom.ps1`).
+
+## Left
+
+The owner, at the unit: E1M1 played from the PC with `tools/doom_keys/doom_keys.py` to its exit, and what only the glass shows judged: the tone (Doom's gamma step 3 and the driver's curve), the HUD, the world's proportions, how much the glass smears at 35 frames a second, and the menus scaled down. That closes the ADR, or names what to change.

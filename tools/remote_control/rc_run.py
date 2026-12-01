@@ -325,7 +325,11 @@ class Gate2:
         focus = args.get("focus")
         if kind == "menu":
             return menu_mock.menu_view(None if focus == "title" else int(focus), wifi["network"], int(args["idle"]),
-                                       joined=joined)
+                                       joined=joined, first=int(args["first"]), doom=args["doom"] == "1")
+        if kind == "doom":
+            return menu_mock.doom_view(args["play"] == "1", joined)
+        if kind == "nodoom":
+            return menu_mock.no_doom_view(focus, joined=joined)
         if kind == "idle":
             return menu_mock.idle_view(int(args["now"]), None if focus == "title" else int(focus), int(args["first"]),
                                        joined=joined)
@@ -778,8 +782,8 @@ class MenuGate(Gate2):
         u.must("press cw")
         self.check("turned: Idle after", "menu focus=1 ")
         u.must("press cw 3")
-        self.check("turned on: About, the last", "menu focus=3 ")
-        u.must("press ccw 4")
+        self.check("turned on: About, the last; the list scrolled", "menu focus=4 first=1 ")
+        u.must("press ccw 5")
         self.check("turned up past Wi-Fi: the title", "menu focus=title ")
         u.must("press ccw")
         self.check("and on up: still the title", "menu focus=title ")
@@ -815,7 +819,7 @@ class MenuGate(Gate2):
         if self.idle_after() != was:
             self.fail(f"Idle after changed from {was} to {self.idle_after()} without a choice")
         self.choose_idle(2)
-        self.check("5 min chosen", "menu focus=1 idle=300 ")
+        self.check("5 min chosen", "menu focus=1 first=0 idle=300 ")
 
         # Display (ADR-003): the calibration page, both steps, undone by Back; a change kept
         u.must("press cw")
@@ -838,6 +842,17 @@ class MenuGate(Gate2):
         self.calibrate(-1, 0)
         self.check("a contrast a step less kept: the menu on Display", "menu focus=2 ")
 
+        # Doom (ADR-004): its dialog opens on Cancel, Cancel goes back (Play is the doom run's)
+        u.must("press cw")
+        self.check("turned: Doom", "menu focus=3 ")
+        u.must("press click")
+        self.check("Doom: asked first, on Cancel", "doom play=0 ")
+        u.must("press cw")
+        self.check("turned to Play", "doom play=1 ")
+        u.must("press ccw")
+        u.must("press click")
+        self.check("Cancel: the menu on Doom", "menu focus=3 ")
+
         # About: its card and its title
         u.must("press cw")
         u.must("press click")
@@ -845,10 +860,10 @@ class MenuGate(Gate2):
         u.must("press ccw")
         self.check("turned up: About's title", "about focus=title ")
         u.must("press click")
-        self.check("the title's click: the menu on About", "menu focus=3 ")
+        self.check("the title's click: the menu on About", "menu focus=4 ")
         u.must("press click")
         u.must("press back")
-        self.check("About, then Back: the menu on About", "menu focus=3 ")
+        self.check("About, then Back: the menu on About", "menu focus=4 ")
         u.must("press back")
         self.check("Back: the list at its title", "list focus=title ")
 
@@ -863,7 +878,7 @@ class MenuGate(Gate2):
         else:
             u.note("after a restart: Idle after 5 min, as chosen")
         self.choose_idle([s for s, _ in menu_mock.IDLE_CHOICES].index(was))
-        self.check(f"set back to {was} s", f"menu focus=1 idle={was} ")
+        self.check(f"set back to {was} s", f"menu focus=1 first=0 idle={was} ")
         kept = self.display()
         if kept != (display_was[0] - 1, display_was[1]):
             self.fail(f"after a restart the panel is at {kept}, {(display_was[0] - 1, display_was[1])} was kept")
@@ -1388,6 +1403,55 @@ class DoomRun:
                       f"{self.saved['ammo']}, {self.saved['health']}")
         unit.note("load: E1M1 as saved, through the pager")
 
+    def knob_quit(self):
+        """
+        Doom left by the unit's knob and Back alone (ADR-004's gate 3): Back opens Doom's menu, a turn up wraps to
+        Quit Game, a click chooses it and a click answers yes; the pager comes back.
+        """
+        unit = self.unit
+        unit.must("press back")
+        time.sleep(0.4)
+        if "menu=1" not in self.stats()["screen"]:
+            self.fail("the knob: Back did not open Doom's menu")
+        unit.must("press ccw")
+        unit.must("press click")
+        time.sleep(0.4)
+        self.snap("the knob: Quit Game, asked")
+        # Doom may leave before the press's @ok: its leave line is looked for in the reply too
+        _, lines, _ = unit.command("press click")
+        if not any(line.startswith("@doom leave 0") for line in lines) and not self.wait_line(r"@doom leave 0", 10.0):
+            self.fail("the knob: Quit Game did not leave Doom")
+        if not self.in_pager(30.0):
+            raise RuntimeError("after Quit Game by the knob: the pager does not answer in 30 s")
+        unit.note("the knob: out of Doom by Back, Quit Game and yes; the pager back")
+
+    def knob_enter(self):
+        """Doom started from the pager's menu by the knob alone: the Doom row, its dialog on Cancel, turned to Play."""
+        unit = self.unit
+        gate = MenuGate(unit)
+        gate.to_list_title()
+        unit.must("press click")
+        unit.must("press cw 3")
+        gate.check("the menu on Doom", "menu focus=3 ")
+        unit.must("press click")
+        gate.check("Play Doom? on Cancel", "doom play=0 ")
+        unit.must("press cw")
+        gate.check("turned to Play", "doom play=1 ")
+        self.pictures += gate.pictures
+        self.captions += gate.captions
+        self.failures += gate.failures
+        start = time.monotonic()
+        # The pager restarts before the press's @ok: Doom's start line may come in the press's reply
+        _, lines, _ = unit.command("press click", timeout=3.0)
+        if not any(line.startswith("@doom started") for line in lines) and not self.wait_line(r"@doom started", 15.0):
+            raise RuntimeError("Play: Doom's firmware did not start in 15 s")
+        while time.monotonic() - start < 40.0:
+            if int(self.stats()["frames"]) > 0:
+                unit.note(f"the knob: into Doom from the menu, drawing {time.monotonic() - start:.1f} s after Play")
+                return
+            time.sleep(0.5)
+        raise RuntimeError("Play: Doom drew nothing in 40 s")
+
     def run(self):
         unit = self.unit
         if not self.in_pager(5.0):
@@ -1445,6 +1509,8 @@ class DoomRun:
 
         self.enter()
         self.load_saved()
+        self.knob_quit()
+        self.knob_enter()
         unit.must("crash")
         if not self.wait_line(r"Guru Meditation|panic", 15.0):
             self.fail("crash: no fault reported")

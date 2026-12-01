@@ -197,19 +197,40 @@ def idle_words(seconds):
     return dict(IDLE_CHOICES)[seconds]
 
 
-def menu_view(focus, network, idle_after, joined=True):
+def menu_view(focus, network, idle_after, joined=True, first=0, doom=True):
     """
-    The menu, opened from the list's title.
+    The menu, opened from the list's title. Five rows, four a screen: it scrolls as components/menu12864 does, the
+    focused row always shown.
 
     Args:
-        focus: the focused row (0 Wi-Fi, 1 Idle after, 2 Display, 3 About), or None for the title.
+        focus: the focused row (0 Wi-Fi, 1 Idle after, 2 Display, 3 Doom, 4 About), or None for the title.
         network: the network's name, "" when none is stored.
         idle_after: "Idle after" in seconds.
+        first: the first row shown.
+        doom: Doom's firmware is in the second slot (ADR-004); without it the row says so.
     """
     p = Panel()
     title(p, "Menu", back=True, joined=joined, focused=focus is None)
-    rows(p, [("Wi-Fi", network, True), ("Idle after", idle_words(idle_after), True), ("Display", "", True),
-             ("About", "", True)], focus)
+    items = [("Wi-Fi", network, True), ("Idle after", idle_words(idle_after), True), ("Display", "", True),
+             ("Doom", "" if doom else "not installed", True), ("About", "", True)]
+    rows(p, items[first:first + LIST_ROWS], None if focus is None else focus - first, first, len(items))
+    return p
+
+
+def doom_view(play, joined):
+    """Doom (ADR-004), asked first: the pager is offline while it runs. Opens on Cancel; Play restarts into Doom."""
+    p = Panel()
+    title(p, "Play Doom?", joined=joined)
+    message(p, "The pager is offline", "until Doom quits")
+    softkeys(p, "Cancel", "Play", focus="right" if play else "left")
+    return p
+
+
+def no_doom_view(focus, joined=True):
+    """Doom's card on a unit without it (ADR-004): what it lacks and what writes it."""
+    p = Panel()
+    title(p, "Doom", back=True, joined=joined, focused=focus == "title")
+    dense(p, [("Installed", "no"), ("flash_doom.ps1", "writes it")])
     return p
 
 
@@ -389,6 +410,13 @@ def screens():
     add(display_view("contrast", 61, 160), "Display: contrast, the panel's levels")
     add(display_view("gamma", 61, 160), "Display: gamma, greys evenly spaced")
     add(idle_view(60, 5, 2), "Idle after, turned to its end")
+
+    add(menu_view(3, "CMCC", 60, first=0), "Menu: Doom (ADR-004)")
+    add(menu_view(4, "CMCC", 60, first=1), "Menu: About, the list scrolled")
+    add(doom_view(False, True), "Play Doom? Opens on Cancel")
+    add(doom_view(True, True), "Turned to Play: restarts into Doom")
+    add(menu_view(3, "CMCC", 60, first=0, doom=False), "No Doom on the unit")
+    add(no_doom_view("top"), "Its card: what writes it")
     return out, caps
 
 

@@ -13,6 +13,9 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_timer.h"
+
+#include "knob.h"
 
 #include "doom_cfg.h"
 #include "doom_hud.h"
@@ -46,17 +49,93 @@ esp_err_t doom_wad_map(void);   // i_system.c
 void M_ClearMenus(void);        // m_menu.c
 void Z_Usage(size_t *needed, size_t *cache, size_t *needed_peak);  // z_zone.c
 
+extern int messageToPrint;          // m_menu.c: a message is up
+extern boolean messageNeedsInput;   // m_menu.c: and it asks yes or no
+
+// The unit's own knob and Back (ADR-004), so it can start a game and come home without the PC. In Doom's menu: a turn
+// moves, a click chooses (and answers yes to a question), Back is Esc. In the game: a turn turns the player, a click
+// fires, Back opens the menu. A detent is a press held a moment, released at a later tic
+#define DOOM_KNOB_QUEUE_LENGTH 16
+#define DOOM_KNOB_MENU_MS 40
+#define DOOM_KNOB_TURN_MS 90
+#define DOOM_KNOB_FIRE_MS 120
+#define DOOM_KNOB_HELD 4
+
+typedef struct {
+    int code;
+    int64_t until_us;       // 0: free
+} doom_knob_held_t;
+
 static QueueHandle_t doom_keys;
 static QueueHandle_t doom_asks;
+static QueueHandle_t doom_knob;
 static volatile uint32_t doom_keys_dropped;
+static doom_knob_held_t doom_knob_held[DOOM_KNOB_HELD];
 
 
 esp_err_t doom_port_init(void) {
     doom_keys = xQueueCreate(DOOM_KEY_QUEUE_LENGTH, sizeof(doom_key_t));
     doom_asks = xQueueCreate(1, sizeof(doom_ask_t));
-    ESP_RETURN_ON_FALSE(doom_keys != NULL && doom_asks != NULL, ESP_ERR_NO_MEM, TAG, "queues");
+    doom_knob = xQueueCreate(DOOM_KNOB_QUEUE_LENGTH, sizeof(uint32_t));
+    ESP_RETURN_ON_FALSE(doom_keys != NULL && doom_asks != NULL && doom_knob != NULL, ESP_ERR_NO_MEM, TAG, "queues");
+    ESP_RETURN_ON_ERROR(knob_init(doom_knob), TAG, "the knob");
     ESP_RETURN_ON_FALSE(doom_hud_init(), ESP_ERR_INVALID_STATE, TAG, "the HUD's fonts");
     return doom_wad_map();
+}
+
+
+// A key the knob pressed, let go once its time is up (doom_port_knob_release)
+static void doom_port_knob_press(int code, int hold_ms) {
+    event_t event = {.type = ev_keydown, .data1 = code};
+    D_PostEvent(&event);
+    for (int i = 0; i < DOOM_KNOB_HELD; i++) {
+        if (doom_knob_held[i].until_us == 0 || doom_knob_held[i].code == code) {
+            doom_knob_held[i] = (doom_knob_held_t) {.code = code, .until_us = esp_timer_get_time() + hold_ms * 1000};
+            return;
+        }
+    }
+    event.type = ev_keyup;          // nowhere to hold it: a tap
+    D_PostEvent(&event);
+}
+
+
+static void doom_port_knob_release(void) {
+    int64_t now = esp_timer_get_time();
+    for (int i = 0; i < DOOM_KNOB_HELD; i++) {
+        if (doom_knob_held[i].until_us != 0 && doom_knob_held[i].until_us <= now) {
+            event_t event = {.type = ev_keyup, .data1 = doom_knob_held[i].code};
+            D_PostEvent(&event);
+            doom_knob_held[i].until_us = 0;
+        }
+    }
+}
+
+
+static void doom_port_knob(void) {
+    doom_port_knob_release();
+    uint32_t got;
+    while (xQueueReceive(doom_knob, &got, 0) == pdTRUE) {
+        bool menu = menuactive || messageToPrint;
+        switch ((knob_event_t) got) {
+        case KNOB_CW:
+            doom_port_knob_press(menu ? KEYD_DOWNARROW : KEYD_RIGHTARROW, menu ? DOOM_KNOB_MENU_MS : DOOM_KNOB_TURN_MS);
+            break;
+        case KNOB_CCW:
+            doom_port_knob_press(menu ? KEYD_UPARROW : KEYD_LEFTARROW, menu ? DOOM_KNOB_MENU_MS : DOOM_KNOB_TURN_MS);
+            break;
+        case KNOB_CLICK:
+            if (messageToPrint && messageNeedsInput) {
+                doom_port_knob_press('y', DOOM_KNOB_MENU_MS);
+            }
+            else {
+                doom_port_knob_press(menu ? KEYD_ENTER : KEYD_RCTRL, menu ? DOOM_KNOB_MENU_MS : DOOM_KNOB_FIRE_MS);
+            }
+            break;
+        case KNOB_BACK:
+            doom_port_knob_press(KEYD_ESCAPE, DOOM_KNOB_MENU_MS);
+            break;
+        }
+    }
 }
 
 
@@ -144,6 +223,7 @@ static void doom_port_answer(const doom_ask_t *ask) {
 
 // Each of the game's tics: the keys and the request waiting, as events for the engine
 void I_StartTic(void) {
+    doom_port_knob();
     doom_key_t key;
     while (xQueueReceive(doom_keys, &key, 0) == pdTRUE) {
         event_t event = {.type = key.down ? ev_keydown : ev_keyup, .data1 = key.code};

@@ -15,6 +15,7 @@
 #include "esp_check.h"
 #include "esp_system.h"
 
+#include "knob.h"
 #include "mini12864.h"
 
 #include "doom_cfg.h"
@@ -142,6 +143,33 @@ static void doom_console_ask(doom_ask_kind_t kind, int a, int b) {
 }
 
 
+// As the pager's `press`: the knob's events injected, a tenth of a second apart so each lands in its own tics
+static void doom_console_press(char *args) {
+    static const char *const names[] = {"cw", "ccw", "click", "back"};
+    char *what = strtok(args, " ");
+    char *count = strtok(NULL, " ");
+    int n = count != NULL ? atoi(count) : 1;
+    int which = -1;
+    for (int i = 0; what != NULL && i < 4; i++) {
+        if (strcmp(what, names[i]) == 0) {
+            which = i;
+        }
+    }
+    if (which < 0 || n < 1 || n > 50) {
+        doom_console_err("press <cw|ccw|click|back> [1-50]");
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        if (!knob_inject((knob_event_t) which)) {
+            doom_console_err("the knob's queue is full");
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    doom_console_ok();
+}
+
+
 static void doom_console_help(void) {
     printf("@help key <down|up> <code>: a key pressed or released, by Doom's code (tools/doom_keys sends them)\n");
     printf("@help stats: frames, the frame rate, the times of a frame, the heap at its least; then @screen\n");
@@ -150,6 +178,7 @@ static void doom_console_help(void) {
     printf("@help timedemo <1-3>: the WAD's demo played as fast as it can; @timedemo reports its frame rate\n");
     printf("@help save <0-7>, load <0-7>: the game saved to a slot, or loaded from it, by PrBoom's own save\n");
     printf("@help term: a plain serial terminal's keys, roughly: each a short press, f fires; Ctrl+] back here\n");
+    printf("@help press <cw|ccw|click|back> [n]: as if the knob or Back gave it, n times, a tenth of a second apart\n");
     printf("@help quit: back to the pager\n");
     printf("@help crash: a deliberate fault, which also comes back to the pager\n");
     doom_console_ok();
@@ -163,6 +192,9 @@ static void doom_console_run(char *line) {
     }
     if (strcmp(line, "key") == 0) {
         doom_console_key(args != NULL ? args : "");
+    }
+    else if (strcmp(line, "press") == 0) {
+        doom_console_press(args != NULL ? args : "");
     }
     else if (strcmp(line, "stats") == 0) {
         doom_console_stats();

@@ -43,7 +43,9 @@ if (-not (Test-Path $app)) { throw "no ${app}: build doom/ first" }
 
 $parttool = Join-Path $env:IDF_PATH 'components\partition_table\parttool.py'
 python $parttool --port $Port --baud 921600 write_partition --partition-name ota_1 --input $app
-if ($LASTEXITCODE -ne 0) { throw 'Doom into ota_1 failed: is the pager flashed with ADR-004''s partition table?' }
+if ($LASTEXITCODE -ne 0) {
+    throw 'Doom into ota_1 failed (parttool above): the port busy (it comes back a moment after a reset), or a pager flashed before ADR-004''s partition table (no ota_1 or wad)'
+}
 if ($Wad) {
     python $parttool --port $Port --baud 921600 write_partition --partition-name wad --input $Wad
     if ($LASTEXITCODE -ne 0) { throw 'the WAD into `wad` failed' }
