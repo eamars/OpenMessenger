@@ -107,12 +107,13 @@ typedef enum {
 // when multiple screen sizes are supported
 
 // proff 08/17/98: Changed for high-res
-#define MAX_SCREENWIDTH  320
-#define MAX_SCREENHEIGHT 240
+// Open Messenger (ADR-004): drawn at 256 x 128, each 2 x 2 block averaged to a pixel of the mini 12864's 128 x 64
+#define MAX_SCREENWIDTH  256
+#define MAX_SCREENHEIGHT 128
 
 // SCREENWIDTH and SCREENHEIGHT define the visible size
-#define SCREENWIDTH 320
-#define SCREENHEIGHT 240
+#define SCREENWIDTH 256
+#define SCREENHEIGHT 128
 // SCREENPITCH is the size of one line in the buffer and
 // can be bigger than the SCREENWIDTH depending on the size
 // of one pixel (8, 16 or 32 bit) and the padding at the

@@ -394,7 +394,9 @@ void R_ExecuteSetViewSize (void)
   centeryfrac = centery<<FRACBITS;
   projection = centerxfrac;
 // proff 11/06/98: Added for high-res
-  projectiony = ((SCREENHEIGHT * centerx * 320) / 200) / SCREENWIDTH * FRACUNIT;
+  // Open Messenger (ADR-004): the panel's pixels are square and its frame 2:1, not a 4:3 screen. The world keeps the
+  // proportions Doom had on a 4:3 screen, its 320 x 200 pixels each 1.2 times as tall as wide
+  projectiony = (centerx * 6 / 5) * FRACUNIT;
 
   R_InitBuffer (scaledviewwidth, viewheight);
 

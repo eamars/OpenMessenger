@@ -1,0 +1,234 @@
+/*
+    Doom's console (ADR-004): a command a line in, '@' lines out, each reply line written whole by one printf (the log
+    shares the port). The snap's lines are the pager's (`@snap 128 64 grey8 bright=0`, then `@sd <base64>`), so
+    rc_run.py reads both firmwares' snaps the same way.
+*/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "driver/uart.h"
+#include "driver/uart_vfs.h"
+#include "esp_check.h"
+#include "esp_system.h"
+
+#include "mini12864.h"
+
+#include "doom_cfg.h"
+#include "doom_console.h"
+#include "doom_port.h"
+
+#define TAG "DoomConsole"
+
+#define DOOM_CONSOLE_UART CONFIG_ESP_CONSOLE_UART_NUM
+#define DOOM_CONSOLE_LINE_MAX 128
+// Bytes of the frame a `@sd` line carries: 48 bytes are 64 characters of base64
+#define DOOM_CONSOLE_SNAP_CHUNK 48
+
+// PrBoom's gamestate_t, in words
+static const char *const doom_console_states[] = {"level", "intermission", "finale", "demoscreen"};
+
+
+static void doom_console_ok(void) {
+    printf("@ok\n");
+}
+
+
+static void doom_console_err(const char *why) {
+    printf("@err %s\n", why);
+}
+
+
+static void doom_console_base64(const uint8_t *in, size_t len, char *out) {
+    static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t o = 0;
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t n = (uint32_t) in[i] << 16;
+        if (i + 1 < len) {
+            n |= (uint32_t) in[i + 1] << 8;
+        }
+        if (i + 2 < len) {
+            n |= in[i + 2];
+        }
+        out[o++] = digits[(n >> 18) & 63];
+        out[o++] = digits[(n >> 12) & 63];
+        out[o++] = i + 1 < len ? digits[(n >> 6) & 63] : '=';
+        out[o++] = i + 2 < len ? digits[n & 63] : '=';
+    }
+    out[o] = '\0';
+}
+
+
+// What the screen shows, in words, as the pager's @screen: rc_run.py names each snap by it
+static void doom_console_screen(const doom_stats_t *stats) {
+    const char *state = stats->gamestate >= 0 && stats->gamestate < 4 ? doom_console_states[stats->gamestate] : "?";
+    printf("@screen doom %s e%dm%d menu=%d demo=%d\n", state, stats->episode, stats->map, stats->menu ? 1 : 0,
+           stats->demo ? 1 : 0);
+}
+
+
+static void doom_console_stats(void) {
+    doom_stats_t stats;
+    doom_port_stats(&stats);
+    printf("@doom frames=%lu fps=%lu.%lu render_us=%lu convert_us=%lu present_us=%lu gametic=%lu keys_dropped=%lu "
+           "internal_free=%lu internal_least=%lu psram_free=%lu psram_least=%lu\n",
+           (unsigned long) stats.frames, (unsigned long) stats.fps_x10 / 10, (unsigned long) stats.fps_x10 % 10,
+           (unsigned long) stats.render_us, (unsigned long) stats.convert_us, (unsigned long) stats.present_us,
+           (unsigned long) stats.gametic, (unsigned long) stats.keys_dropped,
+           (unsigned long) stats.heap_internal_free, (unsigned long) stats.heap_internal_least,
+           (unsigned long) stats.heap_psram_free, (unsigned long) stats.heap_psram_least);
+    doom_console_screen(&stats);
+    doom_console_ok();
+}
+
+
+static void doom_console_snap(void) {
+    static uint8_t pixels[MINI12864_PIXELS];
+    char line[DOOM_CONSOLE_SNAP_CHUNK / 3 * 4 + 1];
+    doom_stats_t stats;
+    doom_port_stats(&stats);
+    doom_console_screen(&stats);
+    mini12864_copy(pixels, NULL);
+    printf("@snap %d %d grey8 bright=0\n", MINI12864_WIDTH, MINI12864_HEIGHT);
+    for (size_t at = 0; at < sizeof(pixels); at += DOOM_CONSOLE_SNAP_CHUNK) {
+        doom_console_base64(pixels + at, DOOM_CONSOLE_SNAP_CHUNK, line);
+        printf("@sd %s\n", line);
+    }
+    doom_console_ok();
+}
+
+
+static void doom_console_key(char *args) {
+    char *how = strtok(args, " ");
+    char *code = strtok(NULL, " ");
+    char *end = NULL;
+    long value = code != NULL ? strtol(code, &end, 0) : -1;
+    bool down = how != NULL && strcmp(how, "down") == 0;
+    bool up = how != NULL && strcmp(how, "up") == 0;
+    if (!(down || up) || code == NULL || *end != '\0' || value <= 0 || value > 0x1ff) {
+        doom_console_err("key <down|up> <code>: Doom's code, 1 to 511");
+        return;
+    }
+    if (!doom_port_key(down, (int) value)) {
+        doom_console_err("the key queue is full");
+        return;
+    }
+    doom_console_ok();
+}
+
+
+static void doom_console_ask(doom_ask_kind_t kind, int a, int b) {
+    doom_ask_t ask = {.kind = kind, .a = a, .b = b};
+    if (!doom_port_ask(&ask)) {
+        doom_console_err("a request already waits for the game's next tic");
+        return;
+    }
+    doom_console_ok();
+}
+
+
+static void doom_console_help(void) {
+    printf("@help key <down|up> <code>: a key pressed or released, by Doom's code (tools/doom_keys sends them)\n");
+    printf("@help stats: frames, the frame rate, the times of a frame, the heap at its least; then @screen\n");
+    printf("@help snap: what the screen shows (@screen), then the picture presented as grey8\n");
+    printf("@help warp <episode> <map>: a new game there\n");
+    printf("@help timedemo <1-3>: the WAD's demo played as fast as it can; @timedemo reports its frame rate\n");
+    printf("@help quit: back to the pager\n");
+    printf("@help crash: a deliberate fault, which also comes back to the pager\n");
+    doom_console_ok();
+}
+
+
+static void doom_console_run(char *line) {
+    char *args = strchr(line, ' ');
+    if (args != NULL) {
+        *args++ = '\0';
+    }
+    if (strcmp(line, "key") == 0) {
+        doom_console_key(args != NULL ? args : "");
+    }
+    else if (strcmp(line, "stats") == 0) {
+        doom_console_stats();
+    }
+    else if (strcmp(line, "snap") == 0) {
+        doom_console_snap();
+    }
+    else if (strcmp(line, "warp") == 0) {
+        int episode = 0, map = 0;
+        if (args == NULL || sscanf(args, "%d %d", &episode, &map) != 2 || episode < 1 || map < 1 || map > 9) {
+            doom_console_err("warp <episode> <map>");
+        }
+        else {
+            doom_console_ask(DOOM_ASK_WARP, episode, map);
+        }
+    }
+    else if (strcmp(line, "timedemo") == 0) {
+        int demo = args != NULL ? atoi(args) : 0;
+        if (demo < 1 || demo > 3) {
+            doom_console_err("timedemo <1-3>");
+        }
+        else {
+            doom_console_ask(DOOM_ASK_TIMEDEMO, demo, 0);
+        }
+    }
+    else if (strcmp(line, "quit") == 0) {
+        doom_console_ask(DOOM_ASK_QUIT, 0, 0);
+    }
+    else if (strcmp(line, "crash") == 0) {
+        doom_console_ask(DOOM_ASK_CRASH, 0, 0);
+    }
+    else if (strcmp(line, "help") == 0) {
+        doom_console_help();
+    }
+    else {
+        doom_console_err("unknown command; help lists them");
+    }
+    fflush(stdout);
+}
+
+
+static void doom_console_task(void *arg) {
+    static char line[DOOM_CONSOLE_LINE_MAX];
+    size_t len = 0;
+    bool too_long = false;
+    while (true) {
+        uint8_t byte;
+        if (uart_read_bytes(DOOM_CONSOLE_UART, &byte, 1, portMAX_DELAY) != 1) {
+            continue;
+        }
+        if (byte == '\r' || byte == '\n') {
+            if (too_long) {
+                doom_console_err("the line is longer than the console takes");
+                fflush(stdout);
+            }
+            else if (len > 0) {
+                line[len] = '\0';
+                doom_console_run(line);
+            }
+            len = 0;
+            too_long = false;
+            continue;
+        }
+        if (len < sizeof(line) - 1) {
+            line[len++] = (char) byte;
+        }
+        else {
+            too_long = true;
+        }
+    }
+}
+
+
+esp_err_t doom_console_start(void) {
+    ESP_RETURN_ON_ERROR(uart_driver_install(DOOM_CONSOLE_UART, 4096, 0, 0, NULL, 0), TAG, "UART driver");
+    // printf and the log through the driver too, so they never interleave with it inside a line
+    uart_vfs_dev_use_driver(DOOM_CONSOLE_UART);
+    BaseType_t made = xTaskCreatePinnedToCore(doom_console_task, "console", DOOM_CONSOLE_TASK_STACK, NULL,
+                                              DOOM_CONSOLE_TASK_PRIORITY, NULL, 0);
+    ESP_RETURN_ON_FALSE(made == pdPASS, ESP_ERR_NO_MEM, TAG, "task");
+    printf("@doom started\n");
+    return ESP_OK;
+}

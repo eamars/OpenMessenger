@@ -1052,7 +1052,8 @@ static void M_QuitResponse(int ch)
       i--;
     }
   }
-  //exit(0); // killough
+  // Open Messenger (ADR-004): Quit Game leaves Doom; the unit restarts into the pager
+  I_SafeExit(0);
 }
 
 void M_QuitDOOM(int choice)

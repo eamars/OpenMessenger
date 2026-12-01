@@ -1,0 +1,29 @@
+# Doom's firmware (ADR-004) on the Waveshare ESP32-S3-Pico, beside the pager: the same flash, PSRAM and partition table
+# as the pager's (sdkconfig.defaults.esp32s3 at the repository's root), each setting kept with why.
+
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+# The pager's table: Doom in ota_1, the WAD and the saved games in their partitions
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../partitions.csv"
+# The R2's PSRAM is quad: Doom's heap (malloc spills into it past internal RAM)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_LOG_COLORS=y
+
+# The CPU at its fastest, the caches at their largest: the renderer reads textures from the mapped WAD and its heap
+# from PSRAM. No Wi-Fi here, so the data cache can take the 64 KB the pager cannot give it (ADR-003, gate 2)
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
+CONFIG_ESP32S3_DATA_CACHE_64KB=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_FREERTOS_IN_IRAM=y
+
+# Doom's loop runs on core 1 and may hold it for a whole frame, or a whole timed demo: the watchdog watches core 0's
+# idle task only
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n

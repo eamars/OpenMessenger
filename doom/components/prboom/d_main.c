@@ -859,6 +859,8 @@ static void IdentifyVersion (void)
       lprintf(LO_WARN,"Unknown Game Version, may not work\n");
     D_AddFile(iwad,source_iwad);
     free(iwad);
+    // Open Messenger (ADR-004): PrBoom's own lumps (its menus' pictures and the like), built into the firmware
+    D_AddFile("PRBOOM.WAD",source_pre);
   }
   else
     I_Error("IdentifyVersion: IWAD not found\n");

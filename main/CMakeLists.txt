@@ -15,6 +15,7 @@ set(ALL_DEPS
     heap
     esp_timer
     esp_app_format
+    app_update
     espcoredump
     esp_wifi
     esp_netif

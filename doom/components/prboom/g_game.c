@@ -115,6 +115,7 @@ boolean         fastdemo;      // if true, run at full speed -- killough
 boolean         nodrawers;     // for comparative timing purposes
 boolean         noblit;        // for comparative timing purposes
 int             starttime;     // for comparative timing purposes
+static int      startgametic;  // Open Messenger (ADR-004): the gametic a timed demo started at
 boolean         deathmatch;    // only if started as net death
 boolean         netgame;       // only true if packets are broadcast
 boolean         playeringame[MAXPLAYERS];
@@ -2850,6 +2851,7 @@ void G_DoPlayDemo(void)
   R_SmoothPlaying_Reset(NULL); // e6y
 
   starttime = I_GetTime_RealTime ();
+  startgametic = gametic; // Open Messenger (ADR-004): a timed demo started while the game runs
 }
 
 /* G_CheckDemoStatus
@@ -2874,9 +2876,10 @@ boolean G_CheckDemoStatus (void)
       int endtime = I_GetTime_RealTime ();
       // killough -- added fps information and made it work for longer demos:
       unsigned realtics = endtime-starttime;
-      I_Error ("Timed %u gametics in %u realtics = %-.1f frames per second",
-               (unsigned) gametic,realtics,
-               (unsigned) gametic * (double) TICRATE / realtics);
+      // Open Messenger (ADR-004): reported, then the demos go on, instead of leaving the game
+      I_TimedemoDone((unsigned) (gametic - startgametic), realtics);
+      timingdemo = false;
+      singletics = false;
     }
 
   if (demoplayback)

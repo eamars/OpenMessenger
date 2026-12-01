@@ -23,6 +23,7 @@
 #include "clock.h"
 #include "console.h"
 #include "display.h"
+#include "doom_slot.h"
 #include "frame.h"
 #include "grey_demo.h"
 #include "knob.h"
@@ -518,6 +519,7 @@ static void console_help(void) {
     printf("@help display [contrast <0-63>] [gamma <100-250>]: the panel's settings, set but not stored (the menu's "
            "Display stores them), and the driver's counts and timings\n");
     printf("@help restart\n");
+    printf("@help doom: a restart into Doom's firmware in the second slot (ADR-004); every restart from it comes back\n");
     console_ok();
 }
 
@@ -593,6 +595,18 @@ static void console_run(char *line) {
         fflush(stdout);
         vTaskDelay(pdMS_TO_TICKS(50));
         esp_restart();
+    }
+    else if (strcmp(line, "doom") == 0) {
+        // ADR-004: a restart into Doom's firmware; it returns only when the second slot holds no Doom
+        if (!doom_slot_installed()) {
+            console_err("no Doom in the second slot: scripts\\flash_doom.ps1 writes it");
+        }
+        else {
+            console_ok();
+            fflush(stdout);
+            esp_err_t err = doom_slot_start();
+            console_err(esp_err_to_name(err));
+        }
     }
     else {
         console_err("unknown command; help lists them");

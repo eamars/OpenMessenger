@@ -75,6 +75,9 @@ int I_Filelength(int handle);
 
 void I_SetAffinityMask(void);
 
+/* Open Messenger (ADR-004): a timed demo's end, its gametics in so many realtics */
+void I_TimedemoDone(unsigned gametics, unsigned realtics);
+
 
 int doom_main(int argc, char const * const * argv);
 
