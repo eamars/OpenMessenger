@@ -844,14 +844,13 @@ void M_ReadSaveStrings(void)
      * cph - add not-demoplayback parameter */
     G_SaveGameName(name,sizeof(name),i,false);
     fp=NULL;
-    //fp = fopen(name,"rb");
-    if (!fp) {   // Ty 03/27/98 - externalized:
+    /* Open Messenger (ADR-004): the description from the save's slot */
+    if (!I_SaveDescription(I_SaveSlot(name), savegamestrings[i], SAVESTRINGSIZE)) {
       strcpy(&savegamestrings[i][0],s_EMPTYSTRING);
       LoadMenue[i].status = 0;
       continue;
     }
-    fread(&savegamestrings[i], SAVESTRINGSIZE, 1, fp);
-    fclose(fp);
+    savegamestrings[i][SAVESTRINGSIZE-1] = 0;
     LoadMenue[i].status = 1;
   }
 }

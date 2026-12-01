@@ -1,6 +1,7 @@
 #ifndef DOOM_VIDEO_H_
 #define DOOM_VIDEO_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 // The picture's timings (i_video.c), for the console's stats
@@ -13,5 +14,17 @@ typedef struct {
 } doom_video_stats_t;
 
 void doom_video_stats(doom_video_stats_t *stats);
+
+/**
+ * The lock a frame is presented under with its HUD's values (i_video.c). Made before the console starts.
+ */
+bool doom_video_init(void);
+
+/**
+ * Held by a snap while it reads the picture presented and its HUD's values, so both are one frame's.
+ */
+void doom_video_lock(void);
+
+void doom_video_unlock(void);
 
 #endif  // DOOM_VIDEO_H_

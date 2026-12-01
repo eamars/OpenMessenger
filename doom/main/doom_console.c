@@ -19,7 +19,9 @@
 
 #include "doom_cfg.h"
 #include "doom_console.h"
+#include "doom_hud.h"
 #include "doom_port.h"
+#include "doom_video.h"
 
 #define TAG "DoomConsole"
 
@@ -93,7 +95,14 @@ static void doom_console_snap(void) {
     doom_stats_t stats;
     doom_port_stats(&stats);
     doom_console_screen(&stats);
+    // The picture and what its HUD showed, one frame's: a frame is presented under the same lock
+    doom_hud_t hud;
+    doom_video_lock();
+    doom_hud_get(&hud);
     mini12864_copy(pixels, NULL);
+    doom_video_unlock();
+    printf("@hud shown=%d ammo=%d health=%d armour=%d keys=%s message=%s\n", hud.shown ? 1 : 0, hud.ammo, hud.health,
+           hud.armour, hud.keys[0] != '\0' ? hud.keys : "-", hud.message);
     printf("@snap %d %d grey8 bright=0\n", MINI12864_WIDTH, MINI12864_HEIGHT);
     for (size_t at = 0; at < sizeof(pixels); at += DOOM_CONSOLE_SNAP_CHUNK) {
         size_t piece = sizeof(pixels) - at < DOOM_CONSOLE_SNAP_CHUNK ? sizeof(pixels) - at : DOOM_CONSOLE_SNAP_CHUNK;
@@ -139,6 +148,8 @@ static void doom_console_help(void) {
     printf("@help snap: what the screen shows (@screen), then the picture presented as grey8\n");
     printf("@help warp <episode> <map>: a new game there\n");
     printf("@help timedemo <1-3>: the WAD's demo played as fast as it can; @timedemo reports its frame rate\n");
+    printf("@help save <0-7>, load <0-7>: the game saved to a slot, or loaded from it, by PrBoom's own save\n");
+    printf("@help term: a plain serial terminal's keys, roughly: each a short press, f fires; Ctrl+] back here\n");
     printf("@help quit: back to the pager\n");
     printf("@help crash: a deliberate fault, which also comes back to the pager\n");
     doom_console_ok();
@@ -177,6 +188,15 @@ static void doom_console_run(char *line) {
             doom_console_ask(DOOM_ASK_TIMEDEMO, demo, 0);
         }
     }
+    else if (strcmp(line, "save") == 0 || strcmp(line, "load") == 0) {
+        int slot = args != NULL ? atoi(args) : -1;
+        if (args == NULL || slot < 0 || slot > 7) {
+            doom_console_err("save <0-7> or load <0-7>");
+        }
+        else {
+            doom_console_ask(line[0] == 's' ? DOOM_ASK_SAVE : DOOM_ASK_LOAD, slot, 0);
+        }
+    }
     else if (strcmp(line, "quit") == 0) {
         doom_console_ask(DOOM_ASK_QUIT, 0, 0);
     }
@@ -193,6 +213,88 @@ static void doom_console_run(char *line) {
 }
 
 
+// A plain serial terminal's keys (`term`), roughly: a terminal sends characters, never a release, so each is a press
+// held a moment and kept held while the terminal repeats it. The arrows' escape sequences are the arrows, Enter is
+// Enter, a lone Esc is Esc, f fires (a terminal sends no Ctrl alone), Space opens, Ctrl+] goes back to commands
+#define DOOM_TERM_HOLD_MS 150
+#define DOOM_TERM_POLL_MS 20
+#define DOOM_TERM_ESCAPE_MS 30
+#define DOOM_TERM_LEAVE 0x1d
+#define DOOM_TERM_KEYS 512
+
+static int64_t doom_term_held_until[DOOM_TERM_KEYS];   // ms, 0 when not held
+
+static int64_t doom_term_now_ms(void) {
+    return (int64_t) xTaskGetTickCount() * portTICK_PERIOD_MS;
+}
+
+
+static void doom_term_press(int code) {
+    if (code <= 0 || code >= DOOM_TERM_KEYS) {
+        return;
+    }
+    if (doom_term_held_until[code] == 0) {
+        doom_port_key(true, code);
+    }
+    doom_term_held_until[code] = doom_term_now_ms() + DOOM_TERM_HOLD_MS;
+}
+
+
+static void doom_term_release(bool all) {
+    int64_t now = doom_term_now_ms();
+    for (int code = 0; code < DOOM_TERM_KEYS; code++) {
+        if (doom_term_held_until[code] != 0 && (all || doom_term_held_until[code] <= now)) {
+            doom_term_held_until[code] = 0;
+            doom_port_key(false, code);
+        }
+    }
+}
+
+
+static void doom_term_run(void) {
+    printf("@ok\n");
+    fflush(stdout);
+    while (true) {
+        uint8_t byte;
+        int got = uart_read_bytes(DOOM_CONSOLE_UART, &byte, 1, pdMS_TO_TICKS(DOOM_TERM_POLL_MS));
+        doom_term_release(false);
+        if (got != 1) {
+            continue;
+        }
+        if (byte == DOOM_TERM_LEAVE) {
+            doom_term_release(true);
+            printf("@term left\n");
+            fflush(stdout);
+            return;
+        }
+        if (byte == 0x1b) {
+            uint8_t seq[2];
+            if (uart_read_bytes(DOOM_CONSOLE_UART, seq, 2, pdMS_TO_TICKS(DOOM_TERM_ESCAPE_MS)) == 2 && seq[0] == '[') {
+                static const int arrows[] = {0xad, 0xaf, 0xae, 0xac};   // A up, B down, C right, D left
+                if (seq[1] >= 'A' && seq[1] <= 'D') {
+                    doom_term_press(arrows[seq[1] - 'A']);
+                }
+                continue;
+            }
+            doom_term_press(27);
+            continue;
+        }
+        if (byte == '\r' || byte == '\n') {
+            doom_term_press(13);
+        }
+        else if (byte == 'f' || byte == 'F') {
+            doom_term_press(0x80 + 0x1d);
+        }
+        else if (byte == 0x7f || byte == 0x08) {
+            doom_term_press(127);
+        }
+        else if (byte >= ' ' && byte < 0x7f) {
+            doom_term_press(byte >= 'A' && byte <= 'Z' ? byte - 'A' + 'a' : byte);
+        }
+    }
+}
+
+
 static void doom_console_task(void *arg) {
     static char line[DOOM_CONSOLE_LINE_MAX];
     size_t len = 0;
@@ -200,6 +302,11 @@ static void doom_console_task(void *arg) {
     while (true) {
         uint8_t byte;
         if (uart_read_bytes(DOOM_CONSOLE_UART, &byte, 1, portMAX_DELAY) != 1) {
+            continue;
+        }
+        if ((byte == '\r' || byte == '\n') && !too_long && len == 4 && memcmp(line, "term", 4) == 0) {
+            len = 0;
+            doom_term_run();
             continue;
         }
         if (byte == '\r' || byte == '\n') {

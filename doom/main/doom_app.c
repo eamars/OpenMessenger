@@ -19,6 +19,7 @@
 #include "doom_cfg.h"
 #include "doom_console.h"
 #include "doom_port.h"
+#include "doom_video.h"
 
 #define TAG "Doom"
 
@@ -76,6 +77,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(board_leds_init());
     ESP_ERROR_CHECK(board_leds_set(DOOM_BACKLIGHT_COLOUR, DOOM_KNOB_LED_COLOUR, DOOM_KNOB_LED_COLOUR));
     doom_app_display();
+    ESP_ERROR_CHECK(doom_video_init() ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(doom_console_start());
     ESP_ERROR_CHECK(doom_port_init());
 

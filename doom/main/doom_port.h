@@ -16,6 +16,8 @@
 typedef enum {
     DOOM_ASK_WARP,          // a = episode, b = map: a new game there, at Hurt Me Plenty
     DOOM_ASK_TIMEDEMO,      // a = demo 1 to 3: played as fast as it can, its frame rate reported (@timedemo)
+    DOOM_ASK_SAVE,          // a = slot 0 to 7: the game saved there by PrBoom's own save, as its menu does
+    DOOM_ASK_LOAD,          // a = slot 0 to 7: the game saved there loaded
     DOOM_ASK_QUIT,          // back to the pager
     DOOM_ASK_CRASH,         // a deliberate fault, to prove a crash comes back to the pager
 } doom_ask_kind_t;

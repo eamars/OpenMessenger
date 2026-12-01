@@ -15,6 +15,7 @@
 #include "esp_system.h"
 
 #include "doom_cfg.h"
+#include "doom_hud.h"
 #include "doom_port.h"
 #include "doom_video.h"
 
@@ -54,6 +55,7 @@ esp_err_t doom_port_init(void) {
     doom_keys = xQueueCreate(DOOM_KEY_QUEUE_LENGTH, sizeof(doom_key_t));
     doom_asks = xQueueCreate(1, sizeof(doom_ask_t));
     ESP_RETURN_ON_FALSE(doom_keys != NULL && doom_asks != NULL, ESP_ERR_NO_MEM, TAG, "queues");
+    ESP_RETURN_ON_FALSE(doom_hud_init(), ESP_ERR_INVALID_STATE, TAG, "the HUD's fonts");
     return doom_wad_map();
 }
 
@@ -118,6 +120,16 @@ static void doom_port_answer(const doom_ask_t *ask) {
         G_DeferedPlayDemo(name);
         break;
     }
+    case DOOM_ASK_SAVE: {
+        static char description[24];
+        snprintf(description, sizeof(description), "slot %d", ask->a);
+        G_SaveGame(ask->a, description);
+        break;
+    }
+    case DOOM_ASK_LOAD:
+        M_ClearMenus();
+        G_LoadGame(ask->a, false);
+        break;
     case DOOM_ASK_QUIT:
         doom_port_leave(0);
         break;

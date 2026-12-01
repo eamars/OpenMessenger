@@ -1,7 +1,7 @@
 # Name,         Type,       SubType,    Offset,     Size,   Flags
 # 16 MB flash (Waveshare ESP32-S3-Pico). messages: the stored messages, one 4 KB sector each (ADR-001)
 # ota_0 the pager, ota_1 Doom's firmware (ADR-004): both apps on the unit, the pager the default boot. wad: Doom's game
-# data, mapped whole from flash; doomsave: its six saved games. Both added at the end, so nothing before them moved
+# data, mapped whole from flash; doomsave: its eight saved games. Both added at the end, so nothing before them moved
 bootloader,     bootloader, primary,    N/A,        N/A,
 nvs,            data,       nvs,        0x9000,     0x6000,
 phy_init,       data,       phy,        0xf000,     0x1000,

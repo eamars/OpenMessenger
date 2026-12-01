@@ -81,11 +81,12 @@ import pager_12864 as mock  # noqa: E402
 import menu_12864 as menu_mock  # noqa: E402
 import clock_12864 as clock_mock  # noqa: E402
 import hello_12864 as hello_mock  # noqa: E402
+import doom_12864 as doom_mock  # noqa: E402
 
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
 REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo|lvgl|doom|"
-                       r"timedemo)(?:\b|$)")
+                       r"timedemo|hud)(?:\b|$)")
 # Doom's keys by their codes (doom/components/prboom/include/doomdef.h's KEYD_), and its default bindings
 DOOM_KEYS = {"up": 0xad, "down": 0xaf, "left": 0xac, "right": 0xae, "escape": 27, "enter": 13, "map": 9,
              "fire": 0x80 + 0x1d, "use": 0x20, "run": 0x80 + 0x36, "y": ord("y"), "n": ord("n")}
@@ -111,6 +112,7 @@ class Unit:
         # Bytes read past a reply's @ok, kept for the next read: a line can arrive in the same read as the @ok
         # before it (Doom's `@doom leave` and a crash's report come milliseconds after their command's @ok, ADR-004)
         self.pending = b""
+        self.last_lines = []            # the last snap's reply lines (Doom's carry its HUD's values, `@hud`)
         self.open()
 
     def open(self):
@@ -189,6 +191,7 @@ class Unit:
             (what the unit says the screen shows, the frame as a Panel)
         """
         lines = self.must("snap")
+        self.last_lines = lines
         what = next((line[8:] for line in lines if line.startswith("@screen ")), "")
         head = next((line for line in lines if line.startswith("@snap ")), "")
         payload = b"".join(base64.b64decode(line[4:]) for line in lines if line.startswith("@sd "))
@@ -1239,11 +1242,37 @@ class DoomRun:
         found["screen"] = next((line[8:] for line in lines if line.startswith("@screen ")), "")
         return found
 
-    def snap(self, caption):
+    def snap(self, caption, name=None):
+        """
+        The screen, with what Doom's HUD showed on that frame (`@hud`): when it showed anything, the mock's HUD
+        (tools/ui_mock/doom_12864.py) is drawn over the snap and must change no pixel. The frame is kept as
+        <name>.grey in the session, a byte a pixel, for the mock-up's frames.
+
+        Returns:
+            (what the screen shows, the HUD's values as the unit said)
+        """
         what, panel = self.unit.snap()
+        line = next((text for text in self.unit.last_lines if text.startswith("@hud ")), "")
+        found = re.match(r"@hud shown=(\d) ammo=(-?\d+) health=(-?\d+) armour=(-?\d+) keys=(\S+) message=(.*)$", line)
+        if not found:
+            raise RuntimeError(f"snap: no @hud line ({line!r})")
+        hud = {"shown": found.group(1) == "1", "ammo": int(found.group(2)), "health": int(found.group(3)),
+               "armour": int(found.group(4)), "keys": found.group(5).strip("-"), "message": found.group(6)}
+        if name:
+            (self.unit.session / f"{name}.grey").write_bytes(bytes(v for row in panel.v for v in row))
+        if hud["shown"] or hud["message"]:
+            drawn = GreyPanel()
+            drawn.v = [row[:] for row in panel.v]
+            if hud["shown"]:
+                doom_mock.hud(drawn, None if hud["ammo"] < 0 else hud["ammo"], hud["health"], hud["armour"], hud["keys"])
+            if hud["message"]:
+                doom_mock.message(drawn, hud["message"])
+            wrong = differ(panel, drawn)
+            if wrong:
+                self.fail(f"{caption}: the HUD differs from the mock's at {len(wrong)} pixels, first {wrong[:5]}")
         self.pictures.append(panel)
         self.captions.append(caption)
-        return what
+        return what, hud
 
     def key(self, name, hold=0.15):
         self.unit.must(f"key down {DOOM_KEYS[name]}")
@@ -1291,6 +1320,74 @@ class DoomRun:
         time.sleep(3.0)
         return self.stats()
 
+    def hud_now(self, caption):
+        """A snap a moment after the game has run on, and what its HUD showed."""
+        time.sleep(0.6)
+        return self.snap(caption)[1]
+
+    def play(self):
+        """
+        ADR-004's gate 2 from the console: E1M1 walked and shot at by key changes, as tools/doom_keys sends them; a
+        terminal's `f` fires too; the game saved in slot 0 (`save`, PrBoom's own save), its HUD's values kept for
+        load_saved() after a trip through the pager.
+        """
+        unit = self.unit
+        self.level(1, 1)
+        start = self.hud_now("E1M1: before the walk")
+        before = [row[:] for row in self.pictures[-1].v]
+        self.key("up", hold=1.0)
+        self.hud_now("E1M1: after a second's walk")
+        moved = sum(1 for y in range(H) for x in range(W) if self.pictures[-1].v[y][x] != before[y][x])
+        unit.note(f"walk: {moved} pixels changed")
+        if moved < W * H // 10:
+            self.fail(f"a second's walk changed only {moved} pixels")
+        self.key("fire", hold=0.1)
+        fired = self.hud_now("E1M1: one shot (Ctrl)")
+        if fired["ammo"] != start["ammo"] - 1:
+            self.fail(f"a shot: ammo {start['ammo']} became {fired['ammo']}, not one less")
+        ok, _, err = unit.command("term")
+        if not ok:
+            self.fail(f"term: {err}")
+        unit.port.write(b"f")
+        time.sleep(0.8)
+        unit.port.write(bytes([0x1d]))
+        if not self.wait_line(r"@term left", 5.0):
+            self.fail("term: Ctrl+] did not leave")
+        termed = self.hud_now("E1M1: one shot from a terminal (f)")
+        if termed["ammo"] != fired["ammo"] - 1:
+            self.fail(f"a terminal's f: ammo {fired['ammo']} became {termed['ammo']}, not one less")
+
+        unit.must("save 0")
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            saved = self.hud_now("E1M1: saved in slot 0")
+            if saved["message"].lower().startswith("game saved"):
+                break
+        else:
+            self.fail(f"save 0: no 'game saved' (the HUD says {saved['message']!r})")
+        self.saved = saved
+        unit.note(f"saved: ammo {saved['ammo']}, health {saved['health']}")
+        self.measured["save"] = {"ammo": saved["ammo"], "health": saved["health"]}
+
+    def load_saved(self):
+        """The game saved by play() loaded after a trip through the pager: E1M1, the same ammo and health."""
+        unit = self.unit
+        self.level(1, 5)            # elsewhere first, so a load that did nothing shows
+        unit.must("load 0")
+        deadline = time.monotonic() + 15.0
+        while time.monotonic() < deadline:
+            if self.stats()["screen"].startswith("doom level e1m1 "):
+                break
+            time.sleep(0.3)
+        else:
+            self.fail("load 0: not back in E1M1")
+            return
+        loaded = self.hud_now("E1M1: loaded from slot 0, after the pager")
+        if (loaded["ammo"], loaded["health"]) != (self.saved["ammo"], self.saved["health"]):
+            self.fail(f"load 0: ammo {loaded['ammo']}, health {loaded['health']}; saved "
+                      f"{self.saved['ammo']}, {self.saved['health']}")
+        unit.note("load: E1M1 as saved, through the pager")
+
     def run(self):
         unit = self.unit
         if not self.in_pager(5.0):
@@ -1300,7 +1397,7 @@ class DoomRun:
 
         self.measured["enter_s"] = round(self.enter(), 1)
         time.sleep(2.0)
-        self.snap("the demo, as it starts")
+        self.snap("the demo, as it starts", "demo")
 
         for demo in (1, 2, 3):
             unit.must(f"timedemo {demo}")
@@ -1321,7 +1418,11 @@ class DoomRun:
                    "zone_cache": int(now["zone_cache"])}
             self.measured["levels"].append(row)
             unit.note(f"E1M{mission}: {row}")
-            self.snap(f"E1M{mission}")
+            _, hud = self.snap(f"E1M{mission}", f"e1m{mission}")
+            if not hud["shown"]:
+                self.fail(f"E1M{mission}: no HUD")
+
+        self.play()
 
         self.key("escape")
         time.sleep(0.5)
@@ -1343,6 +1444,7 @@ class DoomRun:
         unit.note("quit: back in the pager, its messages as before")
 
         self.enter()
+        self.load_saved()
         unit.must("crash")
         if not self.wait_line(r"Guru Meditation|panic", 15.0):
             self.fail("crash: no fault reported")

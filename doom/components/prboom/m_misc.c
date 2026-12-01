@@ -84,6 +84,9 @@ static inline void I_EndRead(void) {}
 boolean M_WriteFile(char const *name, void *source, int length)
 {
   FILE *fp;
+  /* Open Messenger (ADR-004): no file system; a saved game goes to its slot, nothing else is written */
+  if (I_SaveSlot(name) >= 0)
+    return I_SaveWrite(I_SaveSlot(name), source, length);
   return 0;
   errno = 0;
 
@@ -111,7 +114,9 @@ int M_ReadFile(char const *name, byte **buffer)
 {
   FILE *fp;
 
-  lprintf(LO_WARN, "Attempting M_ReadFile %s\n", name);
+  /* Open Messenger (ADR-004): no file system; a saved game comes from its slot */
+  if (I_SaveSlot(name) >= 0)
+    return I_SaveRead(I_SaveSlot(name), buffer);
   return -1;
   if ((fp = fopen(name, "rb")))
     {

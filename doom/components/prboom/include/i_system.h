@@ -78,6 +78,12 @@ void I_SetAffinityMask(void);
 /* Open Messenger (ADR-004): a timed demo's end, its gametics in so many realtics */
 void I_TimedemoDone(unsigned gametics, unsigned realtics);
 
+/* Open Messenger (ADR-004): saved games in the `doomsave` partition, a slot by the name's "<slot>.dsg" (-1: none) */
+int I_SaveSlot(const char *name);
+boolean I_SaveWrite(int slot, const void *data, size_t length);
+int I_SaveRead(int slot, byte **buffer);
+boolean I_SaveDescription(int slot, char *out, size_t size);
+
 
 int doom_main(int argc, char const * const * argv);
 

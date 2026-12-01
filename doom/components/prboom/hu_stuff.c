@@ -45,6 +45,9 @@
 #include "g_game.h"
 #include "r_main.h"
 
+/* Open Messenger (ADR-004): Doom's message shown in the HUD's own face while Doom shows it (NULL: none now) */
+void I_HudMessage(const char *text);
+
 // global heads up display controls
 
 int hud_active;       //jff 2/17/98 controls heads-up display mode
@@ -403,6 +406,7 @@ void HU_Start(void)
 
   plr = &players[displayplayer];        // killough 3/7/98
   message_on = false;
+  I_HudMessage(NULL);
   message_dontfuckwithme = false;
   message_nottobefuckedwith = false;
   chat_on = false;
@@ -1313,6 +1317,7 @@ void HU_Ticker(void)
   if (message_counter && !--message_counter)
   {
     message_on = false;
+    I_HudMessage(NULL);
     message_nottobefuckedwith = false;
   }
   if (bsdown && bscounter++ > 9) {
@@ -1330,6 +1335,7 @@ void HU_Ticker(void)
     {
       //post the message to the message widget
       HUlib_addMessageToSText(&w_message, 0, plr->message);
+      I_HudMessage(plr->message);
       //jff 2/26/98 add message to refresh text widget too
       HUlib_addMessageToMText(&w_rtext, 0, plr->message);
 

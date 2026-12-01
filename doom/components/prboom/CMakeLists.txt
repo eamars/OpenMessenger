@@ -8,5 +8,3 @@ idf_component_register(SRCS ${PRBOOM_SRCS}
 target_compile_definitions(${COMPONENT_LIB} PUBLIC HAVE_CONFIG_H)
 # PrBoom is 1999 C: it defines its own true and false, keywords in C23 (ESP-IDF 6.1's default)
 target_compile_options(${COMPONENT_LIB} PRIVATE -std=gnu17 -w -fno-strict-aliasing)
-# The engine calls the layer under it (I_*, in main) and main calls the engine: one group for the linker
-set_property(TARGET ${COMPONENT_LIB} APPEND PROPERTY LINK_INTERFACE_MULTIPLICITY 3)

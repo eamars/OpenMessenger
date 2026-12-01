@@ -8,12 +8,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 
 #include "mini12864.h"
 
+#include "doom_hud.h"
 #include "doom_video.h"
 
 #include "doom_engine.h"
@@ -26,6 +30,8 @@
 #include "st_stuff.h"
 #include "v_video.h"
 #include "w_wad.h"
+
+#include "GAMMATBL.h"
 
 // The palette's colours to brightness, ITU-R BT.601's weights in thousandths
 #define DOOM_LUMA_R 299
@@ -41,10 +47,28 @@ static doom_video_stats_t doom_video;
 static int64_t doom_presented_at;           // when the last present ended: the engine's drawing starts there
 static int64_t doom_second_at;
 static uint32_t doom_second_frames;
+// Held while a frame is presented with its HUD's values, and while a snap reads both: the two are one frame's
+static SemaphoreHandle_t doom_frame_lock;
 
 
 void doom_video_stats(doom_video_stats_t *stats) {
     *stats = doom_video;
+}
+
+
+bool doom_video_init(void) {
+    doom_frame_lock = xSemaphoreCreateMutex();
+    return doom_frame_lock != NULL;
+}
+
+
+void doom_video_lock(void) {
+    xSemaphoreTake(doom_frame_lock, portMAX_DELAY);
+}
+
+
+void doom_video_unlock(void) {
+    xSemaphoreGive(doom_frame_lock);
 }
 
 
@@ -123,12 +147,15 @@ int I_ScreenShot(const char *fname) {
 }
 
 
+// Doom's gamma steps (F11, 0 to 4; PrBoom's default 3), as Doom applies them to each colour of the palette
 void I_SetPalette(int pal) {
     int lump = W_GetNumForName("PLAYPAL");
     const byte *palette = (const byte *) W_CacheLumpNum(lump) + pal * 3 * 256;
+    const byte *gamma = GAMMATBL_dat + 256 * (usegamma < 0 ? 0 : usegamma > 4 ? 4 : usegamma);
     for (int i = 0; i < 256; i++) {
         const byte *rgb = palette + i * 3;
-        doom_grey[i] = (uint8_t) ((rgb[0] * DOOM_LUMA_R + rgb[1] * DOOM_LUMA_G + rgb[2] * DOOM_LUMA_B + 500) / 1000);
+        unsigned r = gamma[rgb[0]], g = gamma[rgb[1]], b = gamma[rgb[2]];
+        doom_grey[i] = (uint8_t) ((r * DOOM_LUMA_R + g * DOOM_LUMA_G + b * DOOM_LUMA_B + 500) / 1000);
     }
     W_UnlockLumpNum(lump);
 }
@@ -155,8 +182,12 @@ void I_FinishUpdate(void) {
         doom_video.engine_us = (uint32_t) (start - doom_presented_at);
     }
     doom_video_shrink(screens[0].data, mini12864_framebuffer());
+    doom_hud_draw(mini12864_framebuffer());
     int64_t shrunk = esp_timer_get_time();
+    doom_video_lock();
     mini12864_present(MINI12864_MOTION);
+    doom_hud_presented();
+    doom_video_unlock();
     int64_t end = esp_timer_get_time();
     doom_video.convert_us = (uint32_t) (shrunk - start);
     doom_video.present_us = (uint32_t) (end - shrunk);

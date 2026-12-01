@@ -54,7 +54,7 @@ One change to the partition table, at its end, so nothing moves: the pager's mes
 0x100000  ota_0       4 MB     the pager                             as now
 0x500000  ota_1       4 MB     Doom                                  unused now
 0x900000  wad         5 MB     doom1.wad (4.2 MB)                    new
-0xE00000  doomsave    1.5 MB   six saved games                       new
+0xE00000  doomsave    1.5 MB   eight saved games                     new
 0xF80000              512 KB   free
 ```
 
@@ -87,7 +87,7 @@ One change to the partition table, at its end, so nothing moves: the pager's mes
 
 ### Saved games
 
-Doom's six save slots, each 256 KB of the raw `doomsave` partition, written and read by PrBoom's own save code. A saved game survives a restart and a trip through the pager. Doom's options are not kept: each start takes the defaults set at the glass.
+PrBoom's eight save slots (planned as six, Doom's; PrBoom has eight), each 192 KB of the raw `doomsave` partition (vanilla Doom's own save buffer is 180 KB), written and read by PrBoom's own save code. A saved game survives a restart and a trip through the pager. Doom's options are not kept: each start takes the defaults set at the glass.
 
 ## Built in three gates
 

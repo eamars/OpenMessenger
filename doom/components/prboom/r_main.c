@@ -535,7 +535,7 @@ int autodetect_hom = 0;       // killough 2/7/98: HOM autodetection flag
 // R_ShowStats
 //
 int rendered_visplanes, rendered_segs, rendered_vissprites;
-boolean rendering_stats=1;
+boolean rendering_stats=0; // Open Messenger (ADR-004): off, as PrBoom has it; esp32-doom left it on (idrate shows it)
 
 static void R_ShowStats(void)
 {

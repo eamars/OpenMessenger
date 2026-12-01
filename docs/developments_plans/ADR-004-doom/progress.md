@@ -38,3 +38,29 @@ So the full game fits, at full speed, with the WAD uncut: the game needs at most
 **What the snaps show** (`doom.png` in the session): the title, the nine levels and the menu are recognisable at 128 x 64; the world's proportions look right. Doom's status bar is 10 rows of illegible grey, as expected (gate 2's HUD). The pictures sit mostly in the middle greys: the tone is gate 2's, at the glass.
 
 **The pager's own runs** with the board moved and the new partition table: see below. `gate2` was not run: it erases the unit's messages, and the 64 on the unit include the agents' pages to the owner. What the change touched (the knob, the panel, the calibration, the menu, the network, a restart) is covered by `gate1`, `menu`, `idle` and `gate3`; the messages kept across the flash by the `doom` run.
+
+| The pager's run | Session | Verdict |
+|---|---|---|
+| `gate1` (the test screen, the knob, the flip) | `logs/rc/20261201-132854` | PASS |
+| `menu` (every page, Display's calibration kept through a restart) | `logs/rc/20261201-132900` | PASS |
+| `idle` (the idle clock, the LEDs, waking) | `logs/rc/20261201-132953` | PASS |
+| `gate3` (the API, the menu, the Wi-Fi card, a restart) | `logs/rc/20261201-133235` | PASS |
+
+## Gate 2: playable from the PC (2026-12-01)
+
+**What was built:**
+- **The HUD** (`doom/main/doom_hud.c`, a port of `tools/ui_mock/doom_12864.py`; the sheet `mockups/doom_hud_12864.png`, drawn over five frames snapped from the unit, `mockups/doom_frames/`). The bottom 10 rows, where Doom's status bar is 20 of its 128: a black band with the held weapon's ammo, the health and the armour in helvB08 (8-pixel digits), each after an icon (a round, a cross, a shield), in the order Doom's own bar has them, and the key cards held as 5 x 8 cards with their letter cut out. Doom's message in a black band at the top in helvR08, one line or two, cut with "..." past that; a line break of Doom's is a space. Shown during a level while Doom shows its bar. The fonts are the pager's (`scripts/bdf2font.py` at build time), read by `doom_font.c`. The layout was chosen without the owner, as the ADR's build without stops allows; the owner judges it at the glass.
+- **PrBoom changed in two more places**, marked: its message, when it is posted and when it ends (`hu_stuff.c`), goes to the HUD; its frame-rate display is off, as PrBoom has it (esp32-doom left it on: a "Frame rate" message every second).
+- **The tone:** the palette's brightness now goes through Doom's own gamma table at its step (`usegamma`, F11; PrBoom's default 3), which our palette code first skipped. On the nine levels' frames, the median grey went from about 45 to about 90 of 255 (step 0: half the picture in the bottom eighth on most levels).
+- **Keys:** `tools/doom_keys/doom_keys.py`, a tkinter window that sends each key's press and release (`key down|up <code>`), the keyboard's own repeat filtered out, every key let go when the window loses the focus. A plain terminal, roughly: `term` on Doom's console takes characters as short presses (arrows, Enter, Esc, Space, `f` to fire), Ctrl+] back to commands.
+- **Saved games:** PrBoom's eight slots (it has eight, not Doom's six) of 192 KB in `doomsave`, by its own `M_WriteFile`, `M_ReadFile` and menu list (`doom_save.c`): the slot erased, the save written, then a header with its CRC-32 last, so a power cut part way leaves an empty slot. `save <slot>` and `load <slot>` on the console call PrBoom's own save and load.
+- **A frame and its HUD's values are one frame's**: presented under one lock, which a snap also takes (`@hud` with each snap). The first run compared a HUD drawn for the next frame with the picture of the last.
+- `main` is linked whole: the engine calls the layer's functions from its own library, read after `main`'s, and the save's were dropped by the linker.
+
+**Measured on the unit** (`rc_run.py doom`, `logs/rc/20261201-134716`, VERDICT PASS), besides gate 1's, all as before (demos 57.0, 56.8, 54.5 frames a second; every level at 35):
+- Every level's HUD against the mock's, drawn from the values the unit reported with the same frame: equal, pixel for pixel; and the band with "game saved.".
+- E1M1 walked a second by `key down/up` of the up arrow: 6,731 of the 8,192 pixels changed.
+- A shot by Ctrl: the ammo 50 to 49. A shot by a terminal's `f` (`term`): 49 to 48.
+- Saved in slot 0 ("game saved."), quit to the pager, back into Doom, E1M5 entered, slot 0 loaded: E1M1 with 48 rounds and 100% health, as saved.
+
+Not run by the script: the owner playing E1M1 to its exit with `doom_keys.py`; that is theirs, at the glass.
