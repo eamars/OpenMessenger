@@ -78,13 +78,18 @@ extern boolean messageNeedsInput;   // m_menu.c: and it asks yes or no
 #define DOOM_PAD_FAILED (1u << 2)       // the connection or the pairing failed, or the link went
 #define DOOM_PAD_CLOSED (1u << 3)
 
-// The sticks' thresholds, of their full travel: past WALK a direction is held, past RUN the player runs
+// The sticks, of their full travel: past WALK a direction is held as a key (strafing, and moving in a menu)
 #define DOOM_PAD_WALK 0.30f
-#define DOOM_PAD_RUN 0.90f
+// The left stick's walk: nothing inside its dead zone, then as far as it is pushed, up to Doom's walking speed (its
+// forwardmove, 25 a tic), its running speed (50) while the stick is clicked in. As the mouse's dy, one to one
+#define DOOM_PAD_MOVE_DEAD 0.20f
+#define DOOM_PAD_MOVE_WALK 25
+#define DOOM_PAD_MOVE_RUN 50
 // The right stick's turn: nothing inside its dead zone, then as the square of the push past it, up to TURN_MAX as
-// the mouse's dx a tic. PrBoom turns 8 units of angle a dx (mouse sensitivity 10); its fast key turn is 1280 a tic
+// the mouse's dx a tic. PrBoom turns 8 units of angle a dx (mouse sensitivity 10): 120 is 960 a tic, three quarters
+// of its fast key turn (1280); 240 was too fast for the glass (the owner, ADR-007)
 #define DOOM_PAD_TURN_DEAD 0.12f
-#define DOOM_PAD_TURN_MAX 240
+#define DOOM_PAD_TURN_MAX 120
 // The triggers, 0 to 1023: pressed past this
 #define DOOM_PAD_TRIGGER 300
 
@@ -833,15 +838,17 @@ static float doom_pad_unit(int axis) {
 }
 
 
-static int doom_pad_turn(int rx) {
-    float push = doom_pad_unit(rx);
+// A stick's axis past its dead zone, scaled to `most`: linearly, or as the square of the push (fine near the centre)
+static int doom_pad_curve(int axis, float dead, int most, bool square) {
+    float push = doom_pad_unit(axis);
     float size = push < 0 ? -push : push;
-    if (size <= DOOM_PAD_TURN_DEAD) {
+    if (size <= dead) {
         return 0;
     }
-    float past = (size - DOOM_PAD_TURN_DEAD) / (1.0f - DOOM_PAD_TURN_DEAD);
-    int turn = (int) (past * past * DOOM_PAD_TURN_MAX + 0.5f);
-    return push < 0 ? -turn : turn;
+    float past = (size - dead) / (1.0f - dead);
+    past = past > 1.0f ? 1.0f : past;
+    int value = (int) ((square ? past * past : past) * most + 0.5f);
+    return push < 0 ? -value : value;
 }
 
 
@@ -879,12 +886,13 @@ void doom_pad_tic(void) {
                                                  : (hat_left || lx < -DOOM_PAD_WALK) ? KEYD_LEFTARROW : 0;
     }
     else {
-        forward = ly > DOOM_PAD_WALK ? key_up : ly < -DOOM_PAD_WALK ? key_down : 0;
+        // Forward and back by how far the stick is pushed (the mouse's dy, below); strafing as keys
         side = lx > DOOM_PAD_WALK ? key_straferight : lx < -DOOM_PAD_WALK ? key_strafeleft : 0;
     }
     doom_pad_hold(DOOM_PAD_SLOT_FORWARD, forward);
     doom_pad_hold(DOOM_PAD_SLOT_SIDE, side);
-    bool run = !menu && (lx * lx + ly * ly) > DOOM_PAD_RUN * DOOM_PAD_RUN;
+    // Running while the left stick is clicked in: Doom's run key (for strafing), and the walk's top speed doubled
+    bool run = !menu && (pad.buttons & DOOM_PAD_BUTTON_LS);
     doom_pad_hold(DOOM_PAD_SLOT_RUN, run ? key_speed : 0);
 
     uint32_t buttons = pad.buttons;
@@ -902,13 +910,16 @@ void doom_pad_tic(void) {
                     rb_new && !menu && gamestate == GS_LEVEL ? doom_pad_weapon_key(1) : 0);
     doom_pad_buttons_before = buttons;
 
-    // The right stick turns as the mouse does: as far as it is pushed
-    int turn = menu ? 0 : doom_pad_turn(pad.rx);
-    if (turn != 0) {
-        event_t event = {.type = ev_mouse, .data1 = 0, .data2 = turn, .data3 = 0};
+    // The right stick turns and the left walks as the mouse does (g_game.c): as far as each is pushed
+    int turn = menu ? 0 : doom_pad_curve(pad.rx, DOOM_PAD_TURN_DEAD, DOOM_PAD_TURN_MAX, true);
+    int move = menu ? 0 : doom_pad_curve(pad.ly, DOOM_PAD_MOVE_DEAD, run ? DOOM_PAD_MOVE_RUN : DOOM_PAD_MOVE_WALK,
+                                         false);
+    if (turn != 0 || move != 0) {
+        event_t event = {.type = ev_mouse, .data1 = 0, .data2 = turn, .data3 = move};
         D_PostEvent(&event);
     }
     taskENTER_CRITICAL(&doom_pad_lock);
     doom_pad_now.turn = turn;
+    doom_pad_now.move = move;
     taskEXIT_CRITICAL(&doom_pad_lock);
 }

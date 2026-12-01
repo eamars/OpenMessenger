@@ -192,11 +192,11 @@ static void doom_console_pad(char *args) {
         snprintf(last + 2 * i, 3, "%02x", pad.last[i]);
     }
     printf("@pad state=%s name=%s addr=%02x:%02x:%02x:%02x:%02x:%02x interval_us=%lu battery=%d bonded=%d "
-           "reports=%lu ignored=%lu lx=%d ly=%d rx=%d ry=%d lt=%d rt=%d hat=%d buttons=%03lx turn=%d last=%s\n",
+           "reports=%lu ignored=%lu lx=%d ly=%d rx=%d ry=%d lt=%d rt=%d hat=%d buttons=%03lx turn=%d move=%d last=%s\n",
            states[pad.state], pad.name[0] != '\0' ? pad.name : "-", pad.addr[0], pad.addr[1], pad.addr[2],
            pad.addr[3], pad.addr[4], pad.addr[5], (unsigned long) pad.interval_us, pad.battery, pad.bonded,
            (unsigned long) pad.reports, (unsigned long) pad.ignored, pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt,
-           pad.hat, (unsigned long) pad.buttons, pad.turn, last);
+           pad.hat, (unsigned long) pad.buttons, pad.turn, pad.move, last);
     doom_console_ok();
 }
 

@@ -363,6 +363,15 @@ void G_BuildTiccmd(ticcmd_t* cmd)
   if (gamekeydown[key_strafeleft])
     side -= sidemove[speed];
 
+  // Open Messenger (ADR-007): the mouse's turn and move, as vanilla Doom has them (esp32-doom cut them): the
+  // controller's sticks arrive as the mouse, by how far they are pushed
+  if (strafe)
+    side += mousex*2;
+  else
+    cmd->angleturn -= mousex*0x8;
+  forward += mousey;
+  mousex = mousey = 0;
+
     // buttons
   cmd->chatchar = HU_dequeueChatChar();
 

@@ -1728,11 +1728,9 @@ class PadRun(DoomRun):
 
     PROMPT_S = 30.0
     KEYS_GAME = [
-        ("Push the LEFT stick UP a little, and let go", [DOOM_KEYS["up"]]),
-        ("Pull the LEFT stick DOWN a little, and let go", [DOOM_KEYS["down"]]),
         ("Push the LEFT stick LEFT a little, and let go", [ord(",")]),
         ("Push the LEFT stick RIGHT a little, and let go", [ord(".")]),
-        ("Push the LEFT stick UP all the way to its edge, and let go", [DOOM_KEYS["run"]]),
+        ("CLICK the LEFT stick in, and let go", [DOOM_KEYS["run"]]),
         ("Pull the RIGHT TRIGGER, and let go", [DOOM_KEYS["fire"]]),
         ("Press A, and let go", [DOOM_KEYS["use"]]),
         ("Press the RIGHT BUMPER, and let go", [ord(str(n)) for n in range(1, 8)]),
@@ -1791,20 +1789,22 @@ class PadRun(DoomRun):
         self.unit.note(f"  key {got[0]} pressed and let go after {got[1]:.2f} s")
         self.measured["keys"][text] = got[0]
 
-    def turn(self, text, sign):
+    def turn(self, text, sign, field="turn"):
+        """A stick held: Doom's turn (or its walk, `move`) that way, by how far it is pushed."""
         self.ask(text)
         deadline = time.monotonic() + self.PROMPT_S
         most = 0
+        least_most = 100 if field == "turn" else 20
         while time.monotonic() < deadline:
-            turn = int(self.pad()["turn"])
+            turn = int(self.pad()[field])
             most = turn if abs(turn) > abs(most) else most
-            if most * sign >= 100:
+            if most * sign >= least_most:
                 break
             time.sleep(0.2)
         if most * sign <= 0:
             self.fail(f"{text}: no turn that way ({most})")
-        self.unit.note(f"  the turn reached {most} a tic")
-        self.measured.setdefault("turn_most", []).append(most)
+        self.unit.note(f"  the {field} reached {most} a tic")
+        self.measured.setdefault(f"{field}_most", []).append(most)
 
     def run(self):
         if self.in_pager(3.0):
@@ -1838,6 +1838,10 @@ class PadRun(DoomRun):
         for text, codes in self.KEYS_GAME + self.KEYS_MENU:
             self.control(text, codes)
         self.unit.must("pad watch 0")
+        self.turn("Push the LEFT stick UP all the way, and hold it until told", 1, "move")
+        self.ask("Let go")
+        self.turn("Pull the LEFT stick DOWN all the way, and hold it until told", -1, "move")
+        self.ask("Let go")
         self.turn("Push the RIGHT stick RIGHT all the way, and hold it until told", 1)
         self.ask("Let go")
         self.turn("Push the RIGHT stick LEFT all the way, and hold it until told", -1)

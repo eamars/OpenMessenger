@@ -34,6 +34,7 @@ typedef struct {
     int hat;                    // the D-pad: 0 none, 1 up, then clockwise to 8 up-left
     uint32_t buttons;           // DOOM_PAD_BUTTON_ bits
     int turn;                   // the last tic's turn from the right stick, as the mouse's dx
+    int move;                   // the last tic's walk from the left stick, as the mouse's dy (forward positive)
 } doom_pad_status_t;
 
 #define DOOM_PAD_BUTTON_A (1u << 0)
