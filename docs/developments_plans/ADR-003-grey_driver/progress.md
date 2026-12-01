@@ -139,4 +139,6 @@ Everything the gates could check is checked; what is left is for an eye at the g
 
 The owner's verdicts go here; a "looks wrong" goes back to its gate.
 
-**Merged into master while Open (2026-12-01, the owner's word):** the next plan, ADR-004, is built on this one, and the owner's look comes while it is in development. All three gates were merged as they stand (a fast-forward, `master` at `adr-003-grey-driver`); the branch is kept. A change the look asks for is made on `adr-003-grey-driver`, proven, and merged into master again; ADR-004's branch then takes it from master. ADR-003 is closed (Built, here, in its README and the index) on that branch once the look passes, and that closing is merged too.
+**Closed, Built (2026-12-01):** the owner used the screens on the unit beside ADR-004's work and closed it: "the UI works pretty well". The phone set-up (item 2) was not run; the owner closed it without it. Nothing left. The branch `adr-003-grey-driver` was merged into master and deleted.
+
+**Merged into master while Open (2026-12-01, the owner's word):** the next plan, ADR-004, is built on this one, and the owner's look comes while it is in development. All three gates were merged as they stand (a fast-forward, `master` at `adr-003-grey-driver`); the branch is kept. A change the look asks for is made on `adr-003-grey-driver`, proven, and merged into master again; ADR-004's branch then takes it from master. ADR-003 is closed (Built, here, in its README and the index) on that branch once the look passes, and that closing is merged too (done, below).
