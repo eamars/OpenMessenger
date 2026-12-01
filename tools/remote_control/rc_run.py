@@ -86,7 +86,7 @@ import doom_12864 as doom_mock  # noqa: E402
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
 REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo|lvgl|doom|"
-                       r"timedemo|hud|menu|menurow|colour)(?:\b|$)")
+                       r"timedemo|hud|menu|menurow)(?:\b|$)")
 # Doom's keys by their codes (doom/components/prboom/include/doomdef.h's KEYD_), and its default bindings
 DOOM_KEYS = {"up": 0xad, "down": 0xaf, "left": 0xac, "right": 0xae, "escape": 27, "enter": 13, "map": 9,
              "fire": 0x80 + 0x1d, "use": 0x20, "run": 0x80 + 0x36, "y": ord("y"), "n": ord("n")}
@@ -1167,46 +1167,6 @@ def look_pictures(photo, session):
     return picture, frames
 
 
-FIELD_RATES = (2, 4, 8, 15, 30, 60)
-
-
-def run_fields(unit, seconds=10):
-    """
-    Colour by fields, for a person at the unit: the backlight red and blue in turn, the right half lit in the red fields
-    and the left in the blue, at rising rates. Where the glass follows the fields the right half looks red and the left
-    blue; where it averages them both halves look the same purple. Nothing is compared; a command that fails fails it.
-    """
-    failures = []
-    unit.note("Each rate runs for {} s, a 3 s pause between. Watch the two halves of the glass.".format(seconds))
-    for rate in FIELD_RATES:
-        unit.note(f"NOW: {rate} fields a second ({1000 // rate} ms each, a red and blue cycle {rate / 2:g} times a "
-                  f"second). Look for: is the right half red and the left blue, or both the same colour? Flicker?")
-        ok, lines, err = unit.command(f"demo {seconds} fields bayer {rate}", timeout=seconds + 10)
-        if not ok:
-            failures.append(f"fields at {rate}: {err}")
-        else:
-            unit.note(next((line for line in lines if line.startswith("@demo ")), "no @demo line"))
-        time.sleep(3.0)
-    return failures
-
-
-def run_colour(unit, seconds=300):
-    """
-    The colour calibration page, for a person at the unit: it opens, the knob sets it (a click the next setting, a turn
-    its value), Back closes it. Each change the unit reports is printed; the last is what was settled on.
-    """
-    unit.note("The colour page is open on the unit. Click: the next setting; turn: change it; Back: done. "
-              f"It closes itself after {seconds} s.")
-    ok, lines, err = unit.command(f"demo {seconds} colour", timeout=seconds + 10)
-    if not ok:
-        return [f"colour: {err}"]
-    changes = [line for line in lines if line.startswith("@colour ")]
-    for line in changes:
-        unit.note(line)
-    unit.note(f"SETTLED ON: {changes[-1][len('@colour '):] if changes else 'nothing reported'}")
-    return []
-
-
 def run_look(unit, photo):
     """
     The glass, for a person at the unit (ADR-003): what a snap cannot show, each in turn, what to look for printed
@@ -1714,8 +1674,6 @@ def main():
     sub.add_parser("idle")
     sub.add_parser("demos")
     sub.add_parser("doom")
-    sub.add_parser("fields")
-    sub.add_parser("colour")
     look = sub.add_parser("look")
     look.add_argument("--photo", type=Path, help="a photo for the photo and the pan (any format Windows reads)")
     setup = sub.add_parser("setup")
@@ -1759,10 +1717,6 @@ def main():
             failures = run_demos(unit)
         elif args.action == "look":
             failures = run_look(unit, args.photo)
-        elif args.action == "fields":
-            failures = run_fields(unit)
-        elif args.action == "colour":
-            failures = run_colour(unit)
         elif args.action == "doom":
             failures = DoomRun(unit).run()
         elif args.action == "watch":

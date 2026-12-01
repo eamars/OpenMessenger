@@ -402,7 +402,7 @@ static void console_demo(char *args) {
     }
     int rate = rate_text ? atoi(rate_text) : 0;
     if (seconds < 1 || seconds > 300 || demo < 0 || rate < 0 || rate > 60) {
-        console_err("demo <1-300 s> <levels|picture|clip|ray|fields|colour> [bayer|diffuse] [frames a second, 0-60]");
+        console_err("demo <1-300 s> <levels|picture|clip|ray> [bayer|diffuse] [frames a second, 0-60]");
         return;
     }
     if ((demo == DEMO_PICTURE || demo == DEMO_CLIP) && grey_demo_clip_frames() == 0) {
@@ -511,10 +511,9 @@ static void console_help(void) {
     printf("@help pins: the knob's, the click's and Back's levels now, 1 high (all 1 at rest)\n");
     printf("@help clock: set or not, the local time, whether the NTP server answered\n");
     printf("@help wifi [reset]: the state, network, address, names and the set-up's PoP; or forget it and set up\n");
-    printf("@help demo <s> <levels|picture|clip|ray|fields|colour> [bayer|diffuse] [fps]: a driver's demo in grey "
-           "(ADR-003): the 8 levels, the clip's first frame, the clip looped, a ray caster on the knob; fields, a probe "
-           "of colour (the backlight red and blue in turn, fps fields a second); colour, the colour calibration page on "
-           "the knob; Back ends any; then its timings\n");
+    printf("@help demo <s> <levels|picture|clip|ray> [bayer|diffuse] [fps]: a driver's demo in grey (ADR-003): the 8 "
+           "levels, the clip's first frame, the clip looped, a ray caster on the knob; Back ends any; then its "
+           "timings\n");
     printf("@help clip <frame> <part> <base64>: 16 rows (part 0-3) of a clip's frame, a grey byte a pixel, frames in "
            "order\n");
     printf("@help display [contrast <0-63>] [gamma <100-250>]: the panel's settings, set but not stored (the menu's "
