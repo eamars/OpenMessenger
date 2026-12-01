@@ -1276,7 +1276,7 @@ class DoomRun:
         """
         what, panel = self.unit.snap()
         line = next((text for text in self.unit.last_lines if text.startswith("@hud ")), "")
-        found = re.match(r"@hud shown=(\d) ammo=(-?\d+) health=(-?\d+) armour=(-?\d+) keys=(\S+) message=(.*)$", line)
+        found = re.match(r"@hud shown=(\d) shade=\d+ ammo=(-?\d+) health=(-?\d+) armour=(-?\d+) keys=(\S+) message=(.*)$", line)
         if not found:
             raise RuntimeError(f"snap: no @hud line ({line!r})")
         hud = {"shown": found.group(1) == "1", "ammo": int(found.group(2)), "health": int(found.group(3)),

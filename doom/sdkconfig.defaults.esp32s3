@@ -15,11 +15,12 @@ CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_LOG_COLORS=y
 
-# The CPU at its fastest, the caches at their largest: the renderer reads textures from the mapped WAD and its heap
-# from PSRAM. No Wi-Fi here, so the data cache can take the 64 KB the pager cannot give it (ADR-003, gate 2)
+# The CPU at its fastest, the caches large: the renderer reads textures from the mapped WAD and its heap from PSRAM.
+# The data cache is 32 KB: at 64 KB (ADR-004) Bluetooth's start (ADR-007) left Doom without the internal RAM it plays
+# in, and it quit at once
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
-CONFIG_ESP32S3_DATA_CACHE_64KB=y
+CONFIG_ESP32S3_DATA_CACHE_32KB=y
 CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_FREERTOS_IN_IRAM=y

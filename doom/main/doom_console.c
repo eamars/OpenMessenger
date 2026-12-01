@@ -135,8 +135,8 @@ static void doom_console_snap(void) {
     doom_hud_get(&hud);
     mini12864_copy(pixels, NULL);
     doom_video_unlock();
-    printf("@hud shown=%d ammo=%d health=%d armour=%d keys=%s message=%s\n", hud.shown ? 1 : 0, hud.ammo, hud.health,
-           hud.armour, hud.keys[0] != '\0' ? hud.keys : "-", hud.message);
+    printf("@hud shown=%d shade=%d ammo=%d health=%d armour=%d keys=%s message=%s\n", hud.shown ? 1 : 0, hud.shade,
+           hud.ammo, hud.health, hud.armour, hud.keys[0] != '\0' ? hud.keys : "-", hud.message);
     doom_console_menu(&hud.menu);
     printf("@snap %d %d grey8 bright=0\n", MINI12864_WIDTH, MINI12864_HEIGHT);
     for (size_t at = 0; at < sizeof(pixels); at += DOOM_CONSOLE_SNAP_CHUNK) {
@@ -253,6 +253,7 @@ static void doom_console_help(void) {
     printf("@help save <0-7>, load <0-7>: the game saved to a slot, or loaded from it, by PrBoom's own save\n");
     printf("@help term: a plain serial terminal's keys, roughly: each a short press, f fires; Ctrl+] back here\n");
     printf("@help press <cw|ccw|click|back> [n]: as if the knob or Back gave it, n times, a tenth of a second apart\n");
+    printf("@help shade <0-100>: the game darkened under the HUD and the message, per cent (0 none, 100 black)\n");
     printf("@help pad: the Xbox controller's state; pad forget drops its pairing; pad watch <0|1> prints its keys\n");
     printf("@help quit: back to the pager\n");
     printf("@help crash: a deliberate fault, which also comes back to the pager\n");
@@ -269,6 +270,17 @@ static void doom_console_run(char *line) {
     }
     if (strcmp(line, "key") == 0) {
         doom_console_key(args != NULL ? args : "");
+    }
+    else if (strcmp(line, "shade") == 0) {
+        char *end = NULL;
+        long percent = args != NULL ? strtol(args, &end, 10) : -1;
+        if (args == NULL || *end != '\0' || percent < 0 || percent > 100) {
+            doom_console_err("shade <0-100>: the game darkened under the HUD and the message, per cent");
+        }
+        else {
+            doom_hud_set_shade((int) percent);
+            doom_console_ok();
+        }
     }
     else if (strcmp(line, "pad") == 0) {
         doom_console_pad(args != NULL ? args : "");

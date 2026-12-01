@@ -61,6 +61,12 @@ static void doom_app_display(void) {
 }
 
 
+// Doom's stack in internal RAM, reserved when the firmware is linked: Bluetooth (ADR-007) takes what internal RAM is
+// left at the start, and leaves no block this large
+static StackType_t doom_app_stack[DOOM_TASK_STACK];
+static StaticTask_t doom_app_tcb;
+
+
 static void doom_app_task(void *arg) {
     doom_port_run();
 }
@@ -81,18 +87,18 @@ void app_main(void) {
     ESP_ERROR_CHECK(doom_video_init() ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(doom_console_start());
     ESP_ERROR_CHECK(doom_port_init());
-    // The controller (ADR-007): without Bluetooth, Doom plays on by the knob and the console
+    ESP_LOGI(TAG, "Started: internal RAM free %u, PSRAM free %u",
+             (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned) heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    xTaskCreateStaticPinnedToCore(doom_app_task, "doom", DOOM_TASK_STACK, NULL, DOOM_TASK_PRIORITY, doom_app_stack,
+                                  &doom_app_tcb, DOOM_TASK_CORE);
+    // The controller (ADR-007): Bluetooth takes what internal RAM is left. Without it, Doom plays on by the knob and
+    // the console
     esp_err_t pad = doom_pad_start();
     if (pad != ESP_OK) {
         ESP_LOGE(TAG, "No controller: %s", esp_err_to_name(pad));
     }
-
-    ESP_LOGI(TAG, "Started: internal RAM free %u, PSRAM free %u",
+    ESP_LOGI(TAG, "With the controller: internal RAM free %u, its largest block %u",
              (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned) heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-    BaseType_t made = xTaskCreatePinnedToCore(doom_app_task, "doom", DOOM_TASK_STACK, NULL, DOOM_TASK_PRIORITY, NULL,
-                                              DOOM_TASK_CORE);
-    if (made != pdPASS) {
-        ESP_LOGE(TAG, "No room for Doom's task");
-    }
+             (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 }

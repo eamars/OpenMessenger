@@ -20,9 +20,11 @@
 #define W 128
 #define H 64
 #define BLACK 0
+// The rows under the HUD, and the game's darkening under it and the message, per cent (ADR-007)
+#define BAND_TOP (H - 10)
+#define DOOM_HUD_SHADE_DEFAULT 30
 #define GLASS 255
 // The HUD's band: Doom's status bar's rows, 20 of 128, are the panel's last 10
-#define BAND_TOP (H - 10)
 #define BASE (H - 2)
 #define MESSAGE_LINES 2
 
@@ -93,6 +95,24 @@ static void doom_hud_rect(uint8_t *fb, int x, int y, int w, int h, uint8_t grey)
 }
 
 
+static volatile int doom_hud_shade = DOOM_HUD_SHADE_DEFAULT;
+
+
+void doom_hud_set_shade(int percent) {
+    doom_hud_shade = percent < 0 ? 0 : percent > 100 ? 100 : percent;
+}
+
+
+// The game under the text darkened by the shade: each grey times (100 - shade) / 100
+static void doom_hud_darken(uint8_t *fb, int y, int h, int shade) {
+    for (int yy = y; yy < y + h && yy < H; yy++) {
+        for (int x = 0; x < W; x++) {
+            fb[yy * W + x] = (uint8_t) (fb[yy * W + x] * (100 - shade) / 100);
+        }
+    }
+}
+
+
 static void doom_hud_icon(uint8_t *fb, int x, const char *const *art, int rows) {
     int top = BASE - rows + 1;
     for (int r = 0; r < rows; r++) {
@@ -136,11 +156,11 @@ static int doom_hud_wrap(const char *text, int width, doom_font_line_t out[MESSA
 }
 
 
-static void doom_hud_draw_message(uint8_t *fb, const char *text) {
+static void doom_hud_draw_message(uint8_t *fb, const char *text, int shade) {
     doom_font_line_t lines[MESSAGE_LINES];
     int count = doom_hud_wrap(text, W - 4, lines);
     int line_h = doom_font_text.cap + doom_font_text.descent + 1;
-    doom_hud_rect(fb, 0, 0, W, line_h * count, BLACK);
+    doom_hud_darken(fb, 0, line_h * count, shade);
     for (int n = 0; n < count; n++) {
         int base = n * line_h + doom_font_text.cap;
         doom_font_draw_line(fb, &doom_font_text, 2, base, &lines[n], GLASS);
@@ -149,13 +169,14 @@ static void doom_hud_draw_message(uint8_t *fb, const char *text) {
 
 
 void doom_hud_draw(uint8_t *fb) {
-    doom_hud_t now = {0};
+    doom_hud_t now = {.shade = doom_hud_shade};
     // Doom's menu covers the screen: no HUD under it
     bool menu = doom_menu_draw(fb, &now.menu);
     if (!menu && gamestate == GS_LEVEL) {
         const player_t *player = &players[displayplayer];
-        // The band where Doom's status bar is: shown only when Doom shows its bar (not at full screen)
-        if (viewheight < SCREENHEIGHT) {
+        // Over the game's bottom rows, without a band (ADR-007): Doom's view takes the whole screen, its own status
+        // bar off (screenblocks 11, m_misc.c)
+        {
             ammotype_t type = weaponinfo[player->readyweapon].ammo;
             now.shown = true;
             now.ammo = type == am_noammo ? -1 : player->ammo[type];
@@ -168,7 +189,7 @@ void doom_hud_draw(uint8_t *fb) {
                 }
             }
             char text[16];
-            doom_hud_rect(fb, 0, BAND_TOP, W, H - BAND_TOP, BLACK);
+            doom_hud_darken(fb, BAND_TOP, H - BAND_TOP, now.shade);
             doom_hud_icon(fb, AMMO_X, doom_hud_ammo_icon, 8);
             if (now.ammo < 0) {
                 doom_hud_number(fb, AMMO_END, "-");
@@ -191,7 +212,7 @@ void doom_hud_draw(uint8_t *fb) {
         }
         if (doom_hud_message[0] != '\0') {
             snprintf(now.message, sizeof(now.message), "%s", doom_hud_message);
-            doom_hud_draw_message(fb, now.message);
+            doom_hud_draw_message(fb, now.message, now.shade);
         }
     }
     doom_hud_pending = now;

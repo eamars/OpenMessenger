@@ -5,9 +5,11 @@ byte a pixel each, as rc_run.py saves them), so the mock-up is the unit's pictur
 
     venv\\Scripts\\python tools\\ui_mock\\doom_12864.py [out_dir]
 
-The HUD is the bottom 10 rows, where Doom draws its status bar (20 of its 128 rows): a black band, and in it, as
-Doom's own bar orders them, the ammo of the weapon held, the health, the armour, and the keys held as cards. A
-message is a black band at the top, one line or two, cut with "..." past that. doom/main/doom_hud.c draws the same
+The HUD is the bottom 10 rows, over the game: Doom's view takes the whole screen, its status bar off, and the HUD
+is drawn on the game darkened by a shade (per cent: 100 is ADR-004's black band, 0 none; the owner tries them at the
+glass, ADR-007): as Doom's own bar orders them, the ammo of the weapon
+held, the health, the armour, and the keys held as cards. A message is its lines at the top, over the game shaded the same, one
+line or two, cut with "..." past that. doom/main/doom_hud.c draws the same
 pixels; rc_run.py doom compares them.
 
 Doom's menus and its questions ("are you sure?") are text too: Doom's own are pictures of words, a blur at half
@@ -86,7 +88,13 @@ def card(panel, x, letter):
                 panel.set(x + 1 + c, BASE - 6 + r, BLACK)
 
 
-def hud(panel, ammo, health, armour, keys):
+def darken(panel, y, h, shade):
+    """The game under the text darkened by `shade` per cent, as doom_hud.c: each grey times (100 - shade) // 100."""
+    for yy in range(y, min(y + h, H)):
+        panel.v[yy] = [v * (100 - shade) // 100 for v in panel.v[yy]]
+
+
+def hud(panel, ammo, health, armour, keys, shade=0):
     """
     The HUD over the bottom 10 rows.
 
@@ -94,8 +102,9 @@ def hud(panel, ammo, health, armour, keys):
         ammo: the held weapon's ammo, or None for a weapon without (the fist, the chainsaw): drawn as "-".
         health, armour: in percent.
         keys: the cards held, a string of "B", "Y", "R".
+        shade: the game darkened under the HUD, per cent. A snap already carries it: 0 draws only the HUD's ink.
     """
-    panel.rect(0, BAND_TOP, W, H - BAND_TOP, BLACK)
+    darken(panel, BAND_TOP, H - BAND_TOP, shade)
     icon(panel, AMMO_X, AMMO_ICON)
     number(panel, AMMO_END, "-" if ammo is None else str(ammo))
     icon(panel, HEALTH_X, HEALTH_ICON)
@@ -128,10 +137,10 @@ def wrap(text, width, most=MESSAGE_LINES):
     return lines
 
 
-def message(panel, text):
-    """Doom's message at the top: a black band of its lines, the text in the glass."""
+def message(panel, text, shade=0):
+    """Doom's message at the top: its lines in the glass, over the game darkened by `shade` per cent."""
     lines = wrap(text, W - 4)
-    panel.rect(0, 0, W, LINE_H * len(lines), BLACK)
+    darken(panel, 0, LINE_H * len(lines), shade)
     for n, line in enumerate(lines):
         panel.text(TEXT, 2, n * LINE_H + TEXT.cap, line, GLASS)
 

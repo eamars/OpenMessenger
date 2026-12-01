@@ -65,8 +65,14 @@ void doom_video_stats(doom_video_stats_t *stats) {
 }
 
 
+// The frame Doom draws into, in internal RAM, reserved when the firmware is linked: Bluetooth (ADR-007) takes what
+// internal RAM is left at the start, and leaves no block this large
+static uint8_t doom_frame_memory[SCREENWIDTH * SCREENHEIGHT];
+
+
 bool doom_video_init(void) {
     doom_frame_lock = xSemaphoreCreateMutex();
+    doom_frame = doom_frame_memory;
     return doom_frame_lock != NULL;
 }
 
@@ -82,7 +88,6 @@ void doom_video_unlock(void) {
 
 
 void I_PreInitGraphics(void) {
-    doom_frame = heap_caps_malloc(SCREENWIDTH * SCREENHEIGHT, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (doom_frame == NULL) {
         I_Error("I_PreInitGraphics: no internal RAM for the %dx%d frame", SCREENWIDTH, SCREENHEIGHT);
     }

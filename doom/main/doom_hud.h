@@ -24,7 +24,14 @@ typedef struct {
     char keys[4];           // the cards held, of "BYR"
     char message[DOOM_HUD_MESSAGE_MAX];   // "" for none
     doom_menu_t menu;       // Doom's menu, drawn instead of the HUD when it is up
+    int shade;              // how much the game was darkened under the HUD's and the message's text, per cent
 } doom_hud_t;
+
+/**
+ * How much the game is darkened under the HUD and the message, per cent: 0 the text straight on the game, 100 a
+ * black band (ADR-007, tried at the glass).
+ */
+void doom_hud_set_shade(int percent);
 
 bool doom_hud_init(void);
 
