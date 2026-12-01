@@ -20,6 +20,8 @@ typedef enum {
     DOOM_ASK_LOAD,          // a = slot 0 to 7: the game saved there loaded
     DOOM_ASK_QUIT,          // back to the pager
     DOOM_ASK_CRASH,         // a deliberate fault, to prove a crash comes back to the pager
+    DOOM_ASK_FLASH,         // a = 0 damage, 1 a pick-up, 2 the radiation suit; b = its count in tics: the player's
+                            // flash set as if it happened, nothing else changed (ADR-006's tints)
 } doom_ask_kind_t;
 
 typedef struct {
@@ -40,6 +42,8 @@ typedef struct {
     int gamestate;              // PrBoom's gamestate_t: 0 level, 1 intermission, 2 finale, 3 demo screen
     bool menu;                  // Doom's menu is open
     bool demo;                  // a demo plays
+    int palette;                // Doom's palette: 0 normal, 1 to 8 damage, 9 to 12 a pick-up, 13 the radiation suit
+    uint32_t backlight;         // the backlight's colour, 0xRRGGBB
     uint32_t keys_dropped;      // key changes lost to a full queue
     uint32_t zone_needed;       // PrBoom's zone held for the game now: everything but the purgeable cache
     uint32_t zone_needed_peak;  // its most since the start: what the game has needed

@@ -1,6 +1,6 @@
 # ADR-006: Doom's flashes as the backlight's colour
 
-Status: **Draft**, 2026-12-01. Asked for by the owner after ADR-005 ("Draft an ADR for the backlight tints in Doom"), which found that the glass cannot show colour pixel by pixel but that the backlight shows any one colour cleanly.
+Status: **Open**, 2026-12-01. Asked for by the owner after ADR-005 ("Draft an ADR for the backlight tints in Doom"), which found that the glass cannot show colour pixel by pixel but that the backlight shows any one colour cleanly. Approved by the owner the day it was drafted ("Approve"), with both recommendations. Its gate built and proven on the unit the same day ([progress.md](progress.md)). Left, the ADR's exit: the owner at the glass: red reads as red (the channel order), and whether the tints read and Doom's strength is right.
 
 ## What we want
 

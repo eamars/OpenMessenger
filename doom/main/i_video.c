@@ -2,7 +2,8 @@
     PrBoom's video for Doom's firmware (ADR-004): the engine draws 256 x 128 palette indices into a frame in internal
     RAM; each 2 x 2 block becomes one pixel of the mini 12864's 128 x 64 grey, its four colours through the palette's
     brightness and averaged, and is presented as a moving picture (Bayer). Doom's colours become greys here, at the
-    end: the damage's red and a pick-up's gold come through as flashes of brightness. The mode set-up follows
+    end. Doom's flashes (the damage's red, a pick-up's gold, the radiation suit's green: palettes 1 to 13) are the
+    backlight's colour instead (ADR-006), and the picture keeps the normal palette's greys. The mode set-up follows
     esp32-doom's prboom-esp32-compat/i_video.c (PrBoom's, GPLv2 or later).
 */
 #include <stdlib.h>
@@ -14,6 +15,8 @@
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
+
+#include "board.h"
 
 #include "mini12864.h"
 
@@ -33,6 +36,8 @@
 
 #include "GAMMATBL.h"
 
+#include "doom_cfg.h"
+
 // The palette's colours to brightness, ITU-R BT.601's weights in thousandths
 #define DOOM_LUMA_R 299
 #define DOOM_LUMA_G 587
@@ -42,7 +47,9 @@ int use_fullscreen = 0;
 int use_doublebuffer = 0;
 
 static uint8_t *doom_frame;                 // the engine's screen 0: SCREENWIDTH x SCREENHEIGHT palette indices
-static DRAM_ATTR uint8_t doom_grey[256];    // the current palette's colours as greys, 0 black to 255 the glass
+static DRAM_ATTR uint8_t doom_grey[256];    // the normal palette's colours as greys, 0 black to 255 the glass
+static int doom_palette;                    // Doom's palette now: 0 normal, 1 to 13 a flash
+static uint32_t doom_backlight = DOOM_BACKLIGHT_COLOUR;     // the backlight's colour now, 0xRRGGBB
 static doom_video_stats_t doom_video;
 static int64_t doom_presented_at;           // when the last present ended: the engine's drawing starts there
 static int64_t doom_second_at;
@@ -53,6 +60,8 @@ static SemaphoreHandle_t doom_frame_lock;
 
 void doom_video_stats(doom_video_stats_t *stats) {
     *stats = doom_video;
+    stats->palette = doom_palette;
+    stats->backlight = doom_backlight;
 }
 
 
@@ -147,17 +156,34 @@ int I_ScreenShot(const char *fname) {
 }
 
 
-// Doom's gamma steps (F11, 0 to 4; PrBoom's default 3), as Doom applies them to each colour of the palette
+// Doom's palette `pal`. The picture's greys come from the normal palette (0), through Doom's gamma steps (F11, 0 to 4;
+// PrBoom's default 3) as Doom applies them; a flash's palette is the normal one blended toward its colour, so the
+// backlight is lit as the flash's palette shows the normal palette's white: white for palette 0, then Doom's own red,
+// gold or green, as strong as Doom makes it.
 void I_SetPalette(int pal) {
     int lump = W_GetNumForName("PLAYPAL");
-    const byte *palette = (const byte *) W_CacheLumpNum(lump) + pal * 3 * 256;
+    const byte *playpal = (const byte *) W_CacheLumpNum(lump);
     const byte *gamma = GAMMATBL_dat + 256 * (usegamma < 0 ? 0 : usegamma > 4 ? 4 : usegamma);
+    int white = 0;
     for (int i = 0; i < 256; i++) {
-        const byte *rgb = palette + i * 3;
+        const byte *rgb = playpal + i * 3;
+        if (rgb[0] + rgb[1] + rgb[2] > playpal[white * 3] + playpal[white * 3 + 1] + playpal[white * 3 + 2]) {
+            white = i;
+        }
         unsigned r = gamma[rgb[0]], g = gamma[rgb[1]], b = gamma[rgb[2]];
         doom_grey[i] = (uint8_t) ((r * DOOM_LUMA_R + g * DOOM_LUMA_G + b * DOOM_LUMA_B + 500) / 1000);
     }
+    const byte *lit = playpal + (pal * 256 + white) * 3;
+    uint32_t backlight = pal == 0 ? DOOM_BACKLIGHT_COLOUR
+                                  : ((uint32_t) lit[0] << 16) | ((uint32_t) lit[1] << 8) | lit[2];
     W_UnlockLumpNum(lump);
+    doom_palette = pal;
+    if (backlight != doom_backlight) {
+        uint32_t knob1, knob2, before;
+        board_leds_get(&before, &knob1, &knob2);
+        board_leds_set(backlight, knob1, knob2);
+        doom_backlight = backlight;
+    }
 }
 
 

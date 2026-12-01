@@ -78,13 +78,14 @@ static void doom_console_stats(void) {
     doom_port_stats(&stats);
     printf("@doom frames=%lu fps=%lu.%lu engine_us=%lu convert_us=%lu present_us=%lu gametic=%lu keys_dropped=%lu "
            "internal_free=%lu internal_least=%lu psram_free=%lu psram_least=%lu zone_needed=%lu zone_needed_peak=%lu "
-           "zone_cache=%lu\n",
+           "zone_cache=%lu palette=%d backlight=%06lx\n",
            (unsigned long) stats.frames, (unsigned long) stats.fps_x10 / 10, (unsigned long) stats.fps_x10 % 10,
            (unsigned long) stats.engine_us, (unsigned long) stats.convert_us, (unsigned long) stats.present_us,
            (unsigned long) stats.gametic, (unsigned long) stats.keys_dropped,
            (unsigned long) stats.heap_internal_free, (unsigned long) stats.heap_internal_least,
            (unsigned long) stats.heap_psram_free, (unsigned long) stats.heap_psram_least,
-           (unsigned long) stats.zone_needed, (unsigned long) stats.zone_needed_peak, (unsigned long) stats.zone_cache);
+           (unsigned long) stats.zone_needed, (unsigned long) stats.zone_needed_peak, (unsigned long) stats.zone_cache,
+           stats.palette, (unsigned long) stats.backlight);
     doom_console_screen(&stats);
     doom_console_ok();
 }
@@ -213,6 +214,8 @@ static void doom_console_help(void) {
     printf("@help press <cw|ccw|click|back> [n]: as if the knob or Back gave it, n times, a tenth of a second apart\n");
     printf("@help quit: back to the pager\n");
     printf("@help crash: a deliberate fault, which also comes back to the pager\n");
+    printf("@help flash <damage|bonus|suit> <tics>: the player's flash as if hurt, given a pick-up or in the suit, "
+           "for the backlight's tint (stats: palette, backlight)\n");
     doom_console_ok();
 }
 
@@ -266,6 +269,23 @@ static void doom_console_run(char *line) {
     }
     else if (strcmp(line, "crash") == 0) {
         doom_console_ask(DOOM_ASK_CRASH, 0, 0);
+    }
+    else if (strcmp(line, "flash") == 0) {
+        static const char *const kinds[] = {"damage", "bonus", "suit"};
+        char kind[8] = "";
+        int tics = -1;
+        int which = -1;
+        if (args != NULL && sscanf(args, "%7s %d", kind, &tics) == 2) {
+            for (int i = 0; i < 3; i++) {
+                which = strcmp(kind, kinds[i]) == 0 ? i : which;
+            }
+        }
+        if (which < 0 || tics < 0 || tics > 4000) {
+            doom_console_err("flash <damage|bonus|suit> <tics, 0-4000>");
+        }
+        else {
+            doom_console_ask(DOOM_ASK_FLASH, which, tics);
+        }
     }
     else if (strcmp(line, "help") == 0) {
         doom_console_help();

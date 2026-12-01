@@ -1411,6 +1411,71 @@ class DoomRun:
         unit.must("press back")
         unit.note(f"menus: as text, each against the mock; saved and listed as {named.rstrip('_')!r} by the knob")
 
+    @staticmethod
+    def wad_backlights():
+        """
+        Each of Doom's palettes as the backlight lights it (ADR-006), from the WAD on this PC: the colour the palette
+        gives the normal palette's white, white itself for palette 0. None without the WAD.
+        """
+        path = REPO / "doom" / "wad" / "doom1.wad"
+        if not path.exists():
+            return None
+        data = path.read_bytes()
+        count, directory = struct.unpack("<ii", data[4:12])
+        for n in range(count):
+            at, size, name = struct.unpack("<ii8s", data[directory + 16 * n:directory + 16 * n + 16])
+            if name.rstrip(b"\0") == b"PLAYPAL":
+                playpal = data[at:at + size]
+                break
+        else:
+            return None
+        normal = [playpal[i * 3:i * 3 + 3] for i in range(256)]
+        white = max(range(256), key=lambda i: sum(normal[i]))
+        lit = {pal: playpal[(pal * 256 + white) * 3:(pal * 256 + white) * 3 + 3].hex() for pal in range(len(playpal) // 768)}
+        lit[0] = "ffffff"
+        return lit
+
+    def tints(self):
+        """
+        ADR-006: Doom's flashes as the backlight's colour. In E1M1, a hurt, a pick-up and the radiation suit set by
+        `flash`; while each fades, every palette Doom shows lights the backlight as the WAD says, and it ends white.
+        """
+        unit = self.unit
+        lit = self.wad_backlights()
+        if lit is None:
+            self.fail("tints: no doom/wad/doom1.wad on this PC to compute the colours from")
+            return
+        self.level(1, 1)
+        seen_all = {}
+        for kind, tics, palettes, end in (("damage", 64, range(1, 9), None), ("bonus", 32, range(9, 13), None),
+                                          ("suit", 400, (13,), "flash suit 0")):
+            unit.must(f"flash {kind} {tics}")
+            seen = {}
+            deadline = time.monotonic() + (2.0 if end else tics / 35 + 2.0)
+            while time.monotonic() < deadline:
+                now = self.stats()
+                palette, backlight = int(now["palette"]), now["backlight"]
+                seen.setdefault(palette, set()).add(backlight)
+                if palette == 0 and any(p in seen for p in palettes):
+                    break
+            if end:
+                unit.must(end)
+                time.sleep(0.5)
+                now = self.stats()
+                seen.setdefault(int(now["palette"]), set()).add(now["backlight"])
+            shown = [p for p in seen if p in palettes]
+            if not shown:
+                self.fail(f"tints: {kind} showed none of its palettes ({sorted(seen)})")
+            for palette, colours in seen.items():
+                if colours != {lit[palette]}:
+                    self.fail(f"tints: {kind}, palette {palette}: the backlight {sorted(colours)}, the WAD's {lit[palette]}")
+            final = self.stats()
+            if (int(final["palette"]), final["backlight"]) != (0, "ffffff"):
+                self.fail(f"tints: after {kind}, palette {final['palette']} and {final['backlight']}, not white")
+            seen_all[kind] = {p: lit[p] for p in sorted(shown)}
+            unit.note(f"tints: {kind}: palettes {sorted(shown)}, lit {[lit[p] for p in sorted(shown)]}; then white")
+        self.measured["tints"] = seen_all
+
     def key(self, name, hold=0.15):
         self.unit.must(f"key down {DOOM_KEYS[name]}")
         time.sleep(hold)
@@ -1610,6 +1675,7 @@ class DoomRun:
 
         self.play()
         self.menus()
+        self.tints()
 
         self.key("escape")
         time.sleep(0.5)

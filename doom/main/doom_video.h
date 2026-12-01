@@ -11,6 +11,8 @@ typedef struct {
     uint32_t engine_us;     // the engine between two frames: its tics, its drawing, and its wait for the next tic
     uint32_t convert_us;    // the last 256 x 128 to 128 x 64 grey
     uint32_t present_us;    // the last present to the driver, its wait for the refresh included
+    int palette;            // Doom's palette now: 0 normal, 1 to 8 damage, 9 to 12 a pick-up, 13 the radiation suit
+    uint32_t backlight;     // the backlight's colour now, 0xRRGGBB (ADR-006)
 } doom_video_stats_t;
 
 void doom_video_stats(doom_video_stats_t *stats);

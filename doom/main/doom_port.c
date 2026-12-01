@@ -212,6 +212,19 @@ static void doom_port_answer(const doom_ask_t *ask) {
     case DOOM_ASK_QUIT:
         doom_port_leave(0);
         break;
+    case DOOM_ASK_FLASH: {
+        player_t *player = &players[consoleplayer];
+        if (ask->a == 0) {
+            player->damagecount = ask->b;
+        }
+        else if (ask->a == 1) {
+            player->bonuscount = ask->b;
+        }
+        else {
+            player->powers[pw_ironfeet] = ask->b;
+        }
+        break;
+    }
     case DOOM_ASK_CRASH: {
         volatile int *nowhere = NULL;
         *nowhere = 1;
@@ -253,6 +266,8 @@ void doom_port_stats(doom_stats_t *stats) {
         .gamestate = (int) gamestate,
         .menu = menuactive,
         .demo = demoplayback,
+        .palette = video.palette,
+        .backlight = video.backlight,
         .keys_dropped = doom_keys_dropped,
         .zone_needed = needed,
         .zone_needed_peak = needed_peak,

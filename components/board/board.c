@@ -12,6 +12,9 @@
 #define LED_KNOB2 1
 #define LED_BACKLIGHT 2
 #define LED_COUNT 3
+// The chain is written as GRB, the knob's LEDs' order; the backlight's WS2812 takes RGB: sent as red in GRB, it showed
+// green (ADR-005's probe, ADR-006). Its red and green are swapped as they are written
+static const bool board_led_rgb[LED_COUNT] = {[LED_BACKLIGHT] = true};
 
 static led_strip_handle_t board_strip;
 static uint32_t board_led_colours[LED_COUNT];
@@ -51,8 +54,11 @@ esp_err_t board_leds_set(uint32_t backlight, uint32_t knob1, uint32_t knob2) {
     board_led_colours[LED_KNOB2] = knob2;
     for (int idx = 0; idx < LED_COUNT; idx += 1) {
         uint32_t colour = board_led_colours[idx];
-        ESP_RETURN_ON_ERROR(led_strip_set_pixel(board_strip, idx, (colour >> 16) & 0xff, (colour >> 8) & 0xff,
-                                                colour & 0xff), TAG, "LED %d", idx);
+        uint32_t red = (colour >> 16) & 0xff;
+        uint32_t green = (colour >> 8) & 0xff;
+        uint32_t blue = colour & 0xff;
+        ESP_RETURN_ON_ERROR(led_strip_set_pixel(board_strip, idx, board_led_rgb[idx] ? green : red,
+                                                board_led_rgb[idx] ? red : green, blue), TAG, "LED %d", idx);
     }
     return led_strip_refresh(board_strip);
 }
