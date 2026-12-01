@@ -16,6 +16,10 @@ typedef enum {
     DEMO_PICTURE,       // the clip's first frame (a photo sent as a clip of one), presented once
     DEMO_CLIP,          // the clip's frames, looped at a rate
     DEMO_RAY,           // a ray caster drawn live; the knob turns, a click stops or walks
+    DEMO_FIELDS,        // a probe of colour by fields: the backlight red and blue in turn, each half of the panel
+                        // lit in one colour's fields only (`rate` fields a second, 0 for 16)
+    DEMO_COLOUR,        // the colour calibration page: the fields' rate, a dark gap, the colours and the backlight's
+                        // order set with the knob live; Back ends it
     DEMOS,
 } grey_demo_t;
 
