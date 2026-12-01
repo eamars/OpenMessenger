@@ -43,6 +43,7 @@ typedef struct {
 esp_err_t doom_wad_map(void);   // i_system.c
 
 void M_ClearMenus(void);        // m_menu.c
+void Z_Usage(size_t *needed, size_t *cache, size_t *needed_peak);  // z_zone.c
 
 static QueueHandle_t doom_keys;
 static QueueHandle_t doom_asks;
@@ -61,6 +62,13 @@ void doom_port_run(void) {
     static const char *const args[] = {"doom", "-nosound", NULL};
     doom_main(2, args);
     doom_port_leave(0);
+}
+
+
+// PrBoom's zone (z_zone.c) is a cache that grows until an allocation fails, then purges. Its blocks come from PSRAM
+// only, so it never takes the internal RAM the system's tasks and drivers need
+void *I_ZoneAlloc(size_t size) {
+    return heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 }
 
 
@@ -99,7 +107,7 @@ static void doom_port_answer(const doom_ask_t *ask) {
     switch (ask->kind) {
     case DOOM_ASK_WARP:
         M_ClearMenus();
-        G_DeferedInitNew(gameskill, ask->a, ask->b);
+        G_DeferedInitNew(sk_medium, ask->a, ask->b);
         break;
     case DOOM_ASK_TIMEDEMO: {
         static char name[8];
@@ -139,10 +147,12 @@ void I_StartTic(void) {
 void doom_port_stats(doom_stats_t *stats) {
     doom_video_stats_t video;
     doom_video_stats(&video);
+    size_t needed, cache, needed_peak;
+    Z_Usage(&needed, &cache, &needed_peak);
     *stats = (doom_stats_t) {
         .frames = video.frames,
         .fps_x10 = video.fps_x10,
-        .render_us = video.render_us,
+        .engine_us = video.engine_us,
         .convert_us = video.convert_us,
         .present_us = video.present_us,
         .gametic = (uint32_t) gametic,
@@ -152,6 +162,9 @@ void doom_port_stats(doom_stats_t *stats) {
         .menu = menuactive,
         .demo = demoplayback,
         .keys_dropped = doom_keys_dropped,
+        .zone_needed = needed,
+        .zone_needed_peak = needed_peak,
+        .zone_cache = cache,
         .heap_internal_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
         .heap_internal_least = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
         .heap_psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM),

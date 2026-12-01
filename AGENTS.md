@@ -11,6 +11,7 @@ Firmware for the Open Messenger: a pager on which AI agents post messages, shown
   - `main/` is built by a recursive glob: after adding or removing a source file, run `idf.py reconfigure`.
   - Once a managed component is added, `dependencies.lock` is tracked; a build must not change it.
 - **Two COM ports on one USB-C:** the ESP32-S3's own USB (Espressif 303A:1001; COM14 on the owner's PC) for `idf.py -p <port> flash`, and the CH343 (1A86:55D3; COM15) for the console. Find them with `Get-CimInstance Win32_PnPEntity | Where-Object Name -match 'COM'`. Flashing resets the unit; `rc_run.py` opens the console with DTR and RTS released, which does not.
+- **Doom's firmware (ADR-004):** its own project in `doom/`, beside the pager in the second app slot. `.\scripts\flash_doom.ps1 -Port <ESP32-S3's port> [-Wad doom\wad\doom1.wad]` builds it and writes `ota_1` (and the game's data into `wad`) by partition name, never touching the pager. The pager's console `doom`, or its menu, starts it; every restart from Doom comes back to the pager. The WAD is not in git (`*.wad`): the shareware `doom1.wad` v1.9 (MD5 `f0cefca49926d00903cf57551d901abe`, Debian's `doom-wad-shareware`).
 - **Host tools:** Python from the venv at the repo root (`venv/`, built from `requirements.txt`). Never a second venv.
 
 ## Where code goes
@@ -20,15 +21,16 @@ Firmware for the Open Messenger: a pager on which AI agents post messages, shown
 | Folder | What belongs there |
 |---|---|
 | `app/` | `app_main`: start-up order and wiring. `app_cfg.h`: task sizes, priorities and periods |
-| `board/` | Bring-up of the board: the display (the driver given its pins), the knob and Back, the LEDs. `board_cfg.h`: the pins, each named by the Pico GP the controller board wires it to |
 | `common/` | Helpers with no UI: UTF-8 (`utf8`), the unit's id (`unit_id`) |
-| `services/` | Each owns its state, and starts without the UI: the message store (`message_store`, the `messages` partition), Wi-Fi and its set-up (`wifi`), the HTTP API (`api`; its server shared with the set-up's endpoints), the clock (`clock`) |
-| `ui/` | The UI task and its flow (`ui`), its settings in NVS (`ui_settings`), the pager's screens (`views`, ported from `tools/ui_mock/pager_12864.py`), the menu's pages (`pages`, tables on `components/menu12864`, drawn as `menu_12864.py` draws them), the idle clock (`clock_face`, from `clock_12864.py`), text and wrapping (`text`), the fonts (`font`, blobs made from `fonts/*.bdf` at build time by `scripts/bdf2font.py`), the screens' drawing as LVGL objects on the driver, our fonts read by LVGL, and its glass (`frame`), the panel's calibration in NVS (`display_settings`), Claude-chan (`figure`) |
+| `services/` | Each owns its state, and starts without the UI: the message store (`message_store`, the `messages` partition), Wi-Fi and its set-up (`wifi`), the HTTP API (`api`; its server shared with the set-up's endpoints), the clock (`clock`), Doom's firmware in the second slot (`doom_slot`) |
+| `ui/` | The UI task and its flow (`ui`), its settings in NVS (`ui_settings`), the pager's screens (`views`, ported from `tools/ui_mock/pager_12864.py`), the menu's pages (`pages`, tables on `components/menu12864`, drawn as `menu_12864.py` draws them), the idle clock (`clock_face`, from `clock_12864.py`), text and wrapping (`text`), the fonts (`font`, blobs made from `fonts/*.bdf` at build time by `scripts/bdf2font.py`), the screens' drawing as LVGL objects on the driver, our fonts read by LVGL, and its glass (`frame`), Claude-chan (`figure`) |
 | `tools/` | Console commands for device tests, and the driver's demos (`grey_demo`) |
+| `components/board/` | Bring-up of the board, shared by the pager and Doom (ADR-004): the motors held off, the display (the driver given its pins) and its calibration in NVS (`display_settings`), the knob and Back, the LEDs. `board_cfg.h`: the pins, each named by the Pico GP the controller board wires it to |
+| `doom/` | Doom's firmware (ADR-004), its own ESP-IDF project: `components/prboom` the engine as esp32-doom carried it (changes marked "Open Messenger (ADR-004)"; its warnings off), `main` the layer under it (the mapped WAD, the picture to grey, the console) |
 | `components/mini12864/` | The panel's grey driver (ADR-003): a component other projects import by copying the folder, so nothing of the pager goes in it. Its README says how it works; `test/host` builds its core on the PC |
 | `components/menu12864/` | OpenTrickler's menu system (ADR-003): a navigator and its LVGL view, kept free of the pager so OpenTrickler can take it back |
 
-**The boundary between services and the UI:** a service never draws and never includes anything from `ui/`, `tools/` or `board/`. It posts an event the UI takes, or calls a listener the UI registers. Only the UI task draws.
+**The boundary between services and the UI:** a service never draws and never includes anything from `ui/`, `tools/` or `components/board`. It posts an event the UI takes, or calls a listener the UI registers. Only the UI task draws.
 
 **Settings in NVS:** each module stores one struct in its own namespace, with a CRC. The struct's layout is the stored format: changing it resets that module's settings on every unit, so never change one without saying so in the ADR.
 
@@ -54,12 +56,13 @@ Firmware for the Open Messenger: a pager on which AI agents post messages, shown
 Changes are proven on a real unit, not only built.
 - **No contact with the hardware** (flashing, the serial port) until the owner says the unit is on the bench. Ask again in every new session.
 - **`tools/remote_control/rc_run.py --port <CH343's port>`** (the venv's Python) drives the console, keeps each session in `logs/rc/` (not tracked), and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>`:
-  - `send <command>...`: commands and their replies (`help` lists them: `state`, `press <cw|ccw|click|back> [n]`, `snap`, `post <from> <text>`, `messages [clear]`, `torn`, `test <0|1>`, `idle [s]`, `wifi [reset]`, `clock`, `flip <0|1>`, `led <RRGGBB>...`, `pins`, `display [contrast <n>] [gamma <n>]`, `demo <s> <levels|picture|clip|ray>`, `clip`, `restart`);
+  - `send <command>...`: commands and their replies (`help` lists them: `state`, `press <cw|ccw|click|back> [n]`, `snap`, `post <from> <text>`, `messages [clear]`, `torn`, `test <0|1>`, `idle [s]`, `wifi [reset]`, `clock`, `flip <0|1>`, `led <RRGGBB>...`, `pins`, `display [contrast <n>] [gamma <n>]`, `demo <s> <levels|picture|clip|ray>`, `clip`, `restart`, `doom`);
   - `snap`: the screen as a PNG, with what the unit says it shows (`@screen`);
   - `gate1`: on the test screen (`test 1`), presses of every kind, each state checked and each snap compared with `tools/ui_mock/test_12864.py`'s picture pixel for pixel;
   - `gate2`: **erases the unit's messages**, then the pager's flow, its limits, a restart, the 64 kept and a torn write, every screen compared with `tools/ui_mock/pager_12864.py`'s picture of what the unit says it shows, pixel for pixel. About two and a half minutes;
   - `gate3`: the unit set up and on this PC's network: the API over HTTP, every refusal, the screen's PNG, the message's time, the title, the menu, the Wi-Fi card and the confirmation (cancelled), a restart; every screen against its mock. It does not set the unit up again: that needs a phone;
   - `menu`: every page of the menu, each turn and click against `menu_12864.py`'s picture; "Idle after" changed, kept through a restart and set back. About a minute;
+  - `doom`: Doom beside the pager (ADR-004), from the pager's console: into Doom until it draws, the WAD's three demos timed, E1M1 to E1M9 entered (frame rate and memory recorded), Doom's menu, `quit` and a forced crash each back to the pager with its messages kept. About five minutes. Doom's own console takes `key <down|up> <code>`, `stats`, `snap`, `warp <e> <m>`, `timedemo <1-3>`, `quit`, `crash`;
   - `demos`: the driver's demos, each timed: the 8 levels, the ray caster, a clip and a photo when one was sent (`tools/grey_probe`), the screen drawn again after them. Half a minute;
   - `idle`: the idle clock, the unit on this PC's network: "Idle after" timed, the clock and the API's PNG against `clock_12864.py`'s picture, every level of the LEDs, waking by a click, Back and a post, "Never", a restart; the settings set back. About four minutes. `gate2` and `gate3` set "Idle after" to never while they run;
   - `setup <s>`: a set-up a person does with the app, followed: the set-up screen against its mock, the Wi-Fi and provisioning log lines with their reasons, until the unit has joined. Start it before the person starts;

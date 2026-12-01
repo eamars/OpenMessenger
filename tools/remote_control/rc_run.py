@@ -45,6 +45,12 @@ logs/rc/<time>/, and ends with `VERDICT PASS` or `VERDICT FAIL <reasons>` (exit 
   --photo; left out without one), the ray caster, the hello twice (two messages are posted), the Display page.
   Leaves the list at its title. About two minutes.
 
+- `doom`: ADR-004's Doom beside the pager, from the pager's console: into Doom (`doom`) until it draws; the WAD's
+  three demos timed; E1M1 to E1M9 each entered and played standing, its frame rate and the heap at its least
+  recorded, each snapped; Esc opening Doom's menu; `quit`, and the pager back with its messages as before; into
+  Doom again and a forced crash, and the pager back. The snaps in doom.png, the measurements in doom.json. Doom's
+  firmware must be in the second slot (scripts\\flash_doom.ps1). About five minutes.
+
 A snap of a one-bit screen is `mono_rows`, of a screen with grey `grey8` (ADR-003): a byte a pixel as drawn, compared
 with a mock-up's GreyPanel byte for byte.
 
@@ -78,7 +84,11 @@ import hello_12864 as hello_mock  # noqa: E402
 
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
-REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo|lvgl)(?:\b|$)")
+REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo|lvgl|doom|"
+                       r"timedemo)(?:\b|$)")
+# Doom's keys by their codes (doom/components/prboom/include/doomdef.h's KEYD_), and its default bindings
+DOOM_KEYS = {"up": 0xad, "down": 0xaf, "left": 0xac, "right": 0xae, "escape": 27, "enter": 13, "map": 9,
+             "fire": 0x80 + 0x1d, "use": 0x20, "run": 0x80 + 0x36, "y": ord("y"), "n": ord("n")}
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # The log lines a set-up is followed by: the Wi-Fi service's, the provisioning's, the radio's state and reasons
 SETUP_LINES = re.compile(r"WiFi:|network_prov|protocomm|security|wifi:state|disconnect|reason|Clock:", re.I)
@@ -98,6 +108,9 @@ class Unit:
         self.port_name = port
         self.port = None
         self.heard = []                 # the log's lines read since last taken (not replies)
+        # Bytes read past a reply's @ok, kept for the next read: a line can arrive in the same read as the @ok
+        # before it (Doom's `@doom leave` and a crash's report come milliseconds after their command's @ok, ADR-004)
+        self.pending = b""
         self.open()
 
     def open(self):
@@ -110,6 +123,7 @@ class Unit:
         self.port.open()
         time.sleep(0.2)
         self.port.reset_input_buffer()
+        self.pending = b""
 
     def close(self):
         self.port.close()
@@ -129,12 +143,12 @@ class Unit:
         """
         self.log.write(f"> {line}\n")
         self.port.write((line + "\n").encode("utf-8"))
-        lines, buffer = [], b""
+        lines = []
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            buffer += self.port.read(8192)
-            while b"\n" in buffer:
-                raw, buffer = buffer.split(b"\n", 1)
+            self.pending += self.port.read(8192)
+            while b"\n" in self.pending:
+                raw, self.pending = self.pending.split(b"\n", 1)
                 text = raw.decode("utf-8", "replace").rstrip("\r")
                 self.log.write(text + "\n")
                 # The unit writes each reply line whole, but the Wi-Fi library writes its log lines in two pieces
@@ -1185,6 +1199,163 @@ def run_look(unit, photo):
     return gate.failures
 
 
+class DoomRun:
+    """
+    ADR-004's Doom on the unit, from the pager and back. Doom's firmware answers on the same port (doom/main/
+    doom_console.c); the port stays open across each restart, the CH343 being its own chip.
+    """
+
+    def __init__(self, unit):
+        self.unit = unit
+        self.failures = []
+        self.pictures, self.captions = [], []
+        self.measured = {"timedemos": [], "levels": []}
+
+    def fail(self, text):
+        self.unit.note(f"FAIL: {text}")
+        self.failures.append(text)
+
+    def wait_line(self, pattern, timeout):
+        """Reads the port, every line logged, until one matches. Returns the match, or None at the timeout."""
+        regex = re.compile(pattern)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.unit.pending += self.unit.port.read(8192)
+            while b"\n" in self.unit.pending:
+                raw, self.unit.pending = self.unit.pending.split(b"\n", 1)
+                text = ANSI.sub("", raw.decode("utf-8", "replace").rstrip("\r"))
+                self.unit.log.write(text + "\n")
+                found = regex.search(text)
+                if found:
+                    self.unit.log.flush()
+                    return found
+        self.unit.log.flush()
+        return None
+
+    def stats(self):
+        lines = self.unit.must("stats")
+        head = next(line for line in lines if line.startswith("@doom frames="))
+        found = dict(word.split("=", 1) for word in head.split()[1:])
+        found["screen"] = next((line[8:] for line in lines if line.startswith("@screen ")), "")
+        return found
+
+    def snap(self, caption):
+        what, panel = self.unit.snap()
+        self.pictures.append(panel)
+        self.captions.append(caption)
+        return what
+
+    def key(self, name, hold=0.15):
+        self.unit.must(f"key down {DOOM_KEYS[name]}")
+        time.sleep(hold)
+        self.unit.must(f"key up {DOOM_KEYS[name]}")
+
+    def in_pager(self, timeout):
+        """Whether the pager answers `state` within the time."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            ok, lines, _ = self.unit.command("state", timeout=2.0)
+            if ok and lines and lines[0].startswith("@state "):
+                return True
+            time.sleep(0.5)
+        return False
+
+    def enter(self):
+        """From the pager into Doom, until it has drawn. Returns the seconds it took."""
+        start = time.monotonic()
+        ok, _, err = self.unit.command("doom")
+        if not ok:
+            raise RuntimeError(f"doom: {err}")
+        if not self.wait_line(r"@doom started", 15.0):
+            raise RuntimeError("Doom's firmware did not start in 15 s")
+        while time.monotonic() - start < 40.0:
+            if int(self.stats()["frames"]) > 0:
+                took = time.monotonic() - start
+                self.unit.note(f"into Doom: drawing {took:.1f} s after `doom`")
+                return took
+            time.sleep(0.5)
+        raise RuntimeError("Doom drew nothing in 40 s")
+
+    def level(self, episode, mission):
+        """A new game at E<episode>M<mission>, played a few seconds standing. Returns its stats."""
+        self.unit.must(f"warp {episode} {mission}")
+        want = f"doom level e{episode}m{mission} "
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            now = self.stats()
+            if now["screen"].startswith(want):
+                break
+            time.sleep(0.3)
+        else:
+            raise RuntimeError(f"warp {episode} {mission}: the screen still says {now['screen']}")
+        time.sleep(3.0)
+        return self.stats()
+
+    def run(self):
+        unit = self.unit
+        if not self.in_pager(5.0):
+            raise RuntimeError("the pager does not answer: the run starts from the pager")
+        before = [message["id"] for message in unit.messages()]
+        unit.note(f"the pager: {len(before)} messages kept")
+
+        self.measured["enter_s"] = round(self.enter(), 1)
+        time.sleep(2.0)
+        self.snap("the demo, as it starts")
+
+        for demo in (1, 2, 3):
+            unit.must(f"timedemo {demo}")
+            done = self.wait_line(r"@timedemo gametics=(\d+) realtics=(\d+) fps=([\d.]+)", 240.0)
+            if not done:
+                self.fail(f"timedemo {demo}: no report in 240 s")
+                continue
+            gametics, realtics, fps = int(done.group(1)), int(done.group(2)), float(done.group(3))
+            unit.note(f"demo {demo}: {gametics} tics in {realtics} ({fps} frames a second)")
+            self.measured["timedemos"].append({"demo": demo, "gametics": gametics, "realtics": realtics, "fps": fps})
+
+        for mission in range(1, 10):
+            now = self.level(1, mission)
+            row = {"map": f"E1M{mission}", "fps": float(now["fps"]), "engine_us": int(now["engine_us"]),
+                   "convert_us": int(now["convert_us"]), "present_us": int(now["present_us"]),
+                   "internal_least": int(now["internal_least"]), "psram_least": int(now["psram_least"]),
+                   "zone_needed": int(now["zone_needed"]), "zone_needed_peak": int(now["zone_needed_peak"]),
+                   "zone_cache": int(now["zone_cache"])}
+            self.measured["levels"].append(row)
+            unit.note(f"E1M{mission}: {row}")
+            self.snap(f"E1M{mission}")
+
+        self.key("escape")
+        time.sleep(0.5)
+        if "menu=1" not in self.stats()["screen"]:
+            self.fail("Esc did not open Doom's menu")
+        self.snap("the menu (Esc)")
+        self.key("escape")
+
+        ok, _, err = unit.command("quit")
+        if not ok:
+            self.fail(f"quit: {err}")
+        if not self.wait_line(r"@doom leave 0", 10.0):
+            self.fail("quit: Doom did not leave")
+        if not self.in_pager(30.0):
+            raise RuntimeError("after quit: the pager does not answer in 30 s")
+        after = [message["id"] for message in unit.messages()]
+        if after != before:
+            self.fail(f"the pager's messages changed through Doom: {len(before)} before, {len(after)} after")
+        unit.note("quit: back in the pager, its messages as before")
+
+        self.enter()
+        unit.must("crash")
+        if not self.wait_line(r"Guru Meditation|panic", 15.0):
+            self.fail("crash: no fault reported")
+        if not self.in_pager(40.0):
+            raise RuntimeError("after a crash: the pager does not answer in 40 s")
+        unit.note("crash: back in the pager")
+
+        save_panels(unit.session / "doom.png", self.pictures, self.captions, columns=4)
+        (unit.session / "doom.json").write_text(json.dumps(self.measured, indent=2), encoding="utf-8")
+        unit.note(f"measured: {json.dumps(self.measured)}")
+        return self.failures
+
+
 def run_watch(unit, seconds):
     last = None
     end = time.monotonic() + seconds
@@ -1211,6 +1382,7 @@ def main():
     sub.add_parser("menu")
     sub.add_parser("idle")
     sub.add_parser("demos")
+    sub.add_parser("doom")
     look = sub.add_parser("look")
     look.add_argument("--photo", type=Path, help="a photo for the photo and the pan (any format Windows reads)")
     setup = sub.add_parser("setup")
@@ -1254,6 +1426,8 @@ def main():
             failures = run_demos(unit)
         elif args.action == "look":
             failures = run_look(unit, args.photo)
+        elif args.action == "doom":
+            failures = DoomRun(unit).run()
         elif args.action == "watch":
             run_watch(unit, args.seconds)
     except Exception as error:  # noqa: BLE001 - any failure is the run's verdict

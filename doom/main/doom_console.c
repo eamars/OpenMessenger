@@ -73,13 +73,15 @@ static void doom_console_screen(const doom_stats_t *stats) {
 static void doom_console_stats(void) {
     doom_stats_t stats;
     doom_port_stats(&stats);
-    printf("@doom frames=%lu fps=%lu.%lu render_us=%lu convert_us=%lu present_us=%lu gametic=%lu keys_dropped=%lu "
-           "internal_free=%lu internal_least=%lu psram_free=%lu psram_least=%lu\n",
+    printf("@doom frames=%lu fps=%lu.%lu engine_us=%lu convert_us=%lu present_us=%lu gametic=%lu keys_dropped=%lu "
+           "internal_free=%lu internal_least=%lu psram_free=%lu psram_least=%lu zone_needed=%lu zone_needed_peak=%lu "
+           "zone_cache=%lu\n",
            (unsigned long) stats.frames, (unsigned long) stats.fps_x10 / 10, (unsigned long) stats.fps_x10 % 10,
-           (unsigned long) stats.render_us, (unsigned long) stats.convert_us, (unsigned long) stats.present_us,
+           (unsigned long) stats.engine_us, (unsigned long) stats.convert_us, (unsigned long) stats.present_us,
            (unsigned long) stats.gametic, (unsigned long) stats.keys_dropped,
            (unsigned long) stats.heap_internal_free, (unsigned long) stats.heap_internal_least,
-           (unsigned long) stats.heap_psram_free, (unsigned long) stats.heap_psram_least);
+           (unsigned long) stats.heap_psram_free, (unsigned long) stats.heap_psram_least,
+           (unsigned long) stats.zone_needed, (unsigned long) stats.zone_needed_peak, (unsigned long) stats.zone_cache);
     doom_console_screen(&stats);
     doom_console_ok();
 }
@@ -94,7 +96,8 @@ static void doom_console_snap(void) {
     mini12864_copy(pixels, NULL);
     printf("@snap %d %d grey8 bright=0\n", MINI12864_WIDTH, MINI12864_HEIGHT);
     for (size_t at = 0; at < sizeof(pixels); at += DOOM_CONSOLE_SNAP_CHUNK) {
-        doom_console_base64(pixels + at, DOOM_CONSOLE_SNAP_CHUNK, line);
+        size_t piece = sizeof(pixels) - at < DOOM_CONSOLE_SNAP_CHUNK ? sizeof(pixels) - at : DOOM_CONSOLE_SNAP_CHUNK;
+        doom_console_base64(pixels + at, piece, line);
         printf("@sd %s\n", line);
     }
     doom_console_ok();

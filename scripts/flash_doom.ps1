@@ -39,7 +39,7 @@ if (-not $NoBuild) {
     if ($LASTEXITCODE -ne 0) { throw 'the build of doom/ failed' }
 }
 $app = Join-Path $doom 'build\OpenMessengerDoom.bin'
-if (-not (Test-Path $app)) { throw "no $app: build doom/ first" }
+if (-not (Test-Path $app)) { throw "no ${app}: build doom/ first" }
 
 $parttool = Join-Path $env:IDF_PATH 'components\partition_table\parttool.py'
 python $parttool --port $Port --baud 921600 write_partition --partition-name ota_1 --input $app

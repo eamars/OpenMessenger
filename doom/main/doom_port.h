@@ -14,7 +14,7 @@
 
 // What the console may ask the game to do at its next tic
 typedef enum {
-    DOOM_ASK_WARP,          // a = episode, b = map: a new game there, at the skill last chosen (Hurt Me Plenty first)
+    DOOM_ASK_WARP,          // a = episode, b = map: a new game there, at Hurt Me Plenty
     DOOM_ASK_TIMEDEMO,      // a = demo 1 to 3: played as fast as it can, its frame rate reported (@timedemo)
     DOOM_ASK_QUIT,          // back to the pager
     DOOM_ASK_CRASH,         // a deliberate fault, to prove a crash comes back to the pager
@@ -29,7 +29,7 @@ typedef struct {
 typedef struct {
     uint32_t frames;            // frames drawn and presented
     uint32_t fps_x10;           // over the last second's frames, times 10
-    uint32_t render_us;         // the last frame's drawing by the engine (from one present to the next, less ours)
+    uint32_t engine_us;         // the engine between two frames: its tics, its drawing, and its wait for the next tic
     uint32_t convert_us;        // the last frame's 256 x 128 to 128 x 64 grey
     uint32_t present_us;        // the last frame's present to the driver
     uint32_t gametic;
@@ -39,6 +39,9 @@ typedef struct {
     bool menu;                  // Doom's menu is open
     bool demo;                  // a demo plays
     uint32_t keys_dropped;      // key changes lost to a full queue
+    uint32_t zone_needed;       // PrBoom's zone held for the game now: everything but the purgeable cache
+    uint32_t zone_needed_peak;  // its most since the start: what the game has needed
+    uint32_t zone_cache;        // the zone's purgeable cache now (it grows into whatever PSRAM is free)
     uint32_t heap_internal_free;
     uint32_t heap_internal_least;
     uint32_t heap_psram_free;

@@ -152,7 +152,7 @@ static IRAM_ATTR void doom_video_shrink(const uint8_t *frame, uint8_t *out) {
 void I_FinishUpdate(void) {
     int64_t start = esp_timer_get_time();
     if (doom_presented_at != 0) {
-        doom_video.render_us = (uint32_t) (start - doom_presented_at);
+        doom_video.engine_us = (uint32_t) (start - doom_presented_at);
     }
     doom_video_shrink(screens[0].data, mini12864_framebuffer());
     int64_t shrunk = esp_timer_get_time();

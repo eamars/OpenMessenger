@@ -110,6 +110,41 @@ static const size_t HEADER_SIZE = (sizeof(memblock_t)+CHUNK_SIZE-1) & ~(CHUNK_SI
 
 static memblock_t *blockbytag[PU_MAX];
 
+/* Open Messenger (ADR-004): the zone's blocks come from I_ZoneAlloc (PSRAM only: the zone is a cache that grows
+ * until an allocation fails, and must not take the system's internal RAM), and their bytes are counted by tag, so
+ * what the game needs (all but the purgeable cache) and its peak can be reported */
+void *I_ZoneAlloc(size_t size);
+static size_t zone_bytes[PU_MAX];
+static size_t zone_needed_peak;
+
+static void Z_Account(int tag, size_t size, int add)
+{
+  size_t needed = 0;
+  int i;
+  if (add)
+    zone_bytes[tag] += size;
+  else
+    zone_bytes[tag] -= size;
+  for (i = 0; i < PU_MAX; i++)
+    if (i < PU_PURGELEVEL)
+      needed += zone_bytes[i];
+  if (needed > zone_needed_peak)
+    zone_needed_peak = needed;
+}
+
+void Z_Usage(size_t *needed, size_t *cache, size_t *needed_peak)
+{
+  int i;
+  *needed = 0;
+  *cache = 0;
+  for (i = 0; i < PU_MAX; i++)
+    if (i < PU_PURGELEVEL)
+      *needed += zone_bytes[i];
+    else
+      *cache += zone_bytes[i];
+  *needed_peak = zone_needed_peak;
+}
+
 // 0 means unlimited, any other value is a hard limit
 //static int memory_size = 8192*1024;
 static int memory_size = 0;
@@ -390,7 +425,7 @@ void *(Z_Malloc)(size_t size, int tag, void **user
 #ifdef HAVE_LIBDMALLOC
   while (!(block = dmalloc_malloc(file,line,size + HEADER_SIZE,DMALLOC_FUNC_MALLOC,0,0))) {
 #else
-  while (!(block = (malloc)(size + HEADER_SIZE))) {
+  while (!(block = I_ZoneAlloc(size + HEADER_SIZE))) {
 #endif
     if (!blockbytag[PU_CACHE])
       I_Error ("Z_Malloc: Failure trying to allocate %lu bytes"
@@ -438,6 +473,7 @@ void *(Z_Malloc)(size_t size, int tag, void **user
 #endif
   block->tag = tag;           // tag
   block->user = user;         // user
+  Z_Account(tag, block->size, 1);
   block = (memblock_t *)((char *) block + HEADER_SIZE);
   if (user)                   // if there is a user
     *user = block;            // set user to point to new block
@@ -496,6 +532,7 @@ void (Z_Free)(void *p
   block->next->prev = block->prev;
 
   free_memory += block->size;
+  Z_Account(block->tag, block->size, 0);
 #ifdef INSTRUMENTED
   if (block->tag >= PU_PURGELEVEL)
     purgable_memory -= block->size;
@@ -604,6 +641,8 @@ void (Z_ChangeTag)(void *ptr, int tag
       blockbytag[block->tag] = block->next;
   block->prev->next = block->next;
   block->next->prev = block->prev;
+  Z_Account(block->tag, block->size, 0);
+  Z_Account(tag, block->size, 1);
 
   if (!blockbytag[tag])
   {
