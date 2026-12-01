@@ -84,6 +84,12 @@ boolean I_SaveWrite(int slot, const void *data, size_t length);
 int I_SaveRead(int slot, byte **buffer);
 boolean I_SaveDescription(int slot, char *out, size_t size);
 
+/* Open Messenger (ADR-004): Doom's menus and questions as text, drawn by the port in its fonts (M_Drawer): a
+ * menu's title and then its rows, each frame it is up, or the question waiting for a key */
+void I_MenuTitle(const char *title);
+void I_MenuRow(const char *label, const char *value, boolean available, boolean focused);
+void I_MenuQuestion(const char *text);
+
 
 int doom_main(int argc, char const * const * argv);
 

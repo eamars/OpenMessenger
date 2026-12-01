@@ -76,6 +76,18 @@ Not run by the script: the owner playing E1M1 to its exit with `doom_keys.py`; t
 - `rc_run.py doom` (`logs/rc/20261201-140514`), VERDICT PASS: gates 1 and 2 as before (demos 57.0, 56.6, 54.4 frames a second), then out of Doom by the knob alone (Back, a turn up to Quit Game, a click, a click for yes: the pager back), and into Doom from the pager's menu by the knob alone (the row, the dialog, Play: drawing 3.8 s after the click); then a crash, back to the pager.
 - A unit without Doom (`ota_1` erased by `parttool.py`; `logs/rc/20261201-141057-nodoom`), PASS: the console's `doom` refused ("no Doom in the second slot: scripts\flash_doom.ps1 writes it") and the pager kept answering; the row "not installed" and the card, each against its mock. Doom was written back after (`flash_doom.ps1`).
 
+## After the owner played: Doom's menus as text (2026-12-01)
+
+The owner, having played: "ADR-004 works pretty good, except for the in game menu... replace the in game menu with something that is more readable". Doom's menu words are pictures in the WAD, a blur at half size.
+
+**What was built:**
+- **The menus as text** (`doom/main/doom_menu.c`, a port of `doom_12864.py`'s `menu()` and `question()`; the sheet `mockups/doom_hud_12864.png`): PrBoom's `M_Drawer` gives the port the menu's title and rows, or the question waiting for a key, each frame (`I_MenuTitle`, `I_MenuRow`, `I_MenuQuestion`), and skips its own drawing of them. They are drawn in the HUD's faces in the pager's menu grid (a title, a rule, rows of 13, four a screen, a scroll bar), the glass on black over the whole screen, the focused row in reverse; Load Game's empty slots dim. A question's lines are Doom's joined and wrapped, centred. The main menu, the episode, the skill, Options and Load and Save Game are text; the help pages and PrBoom's setup screens keep Doom's drawing, and are no longer reachable from the menu.
+- **The menus trimmed** to what the unit plays: no Read This! in the main menu; Options keeps End Game and Messages (General, Setup, Screen Size, Mouse and Sound gone).
+- **A save by the knob:** an empty slot is named after the map (`E1M3`), so a click on Save Game, a click on a slot and a click save.
+- `snap` on Doom's console says what the frame showed of the menu (`@menu`, `@menurow`); `rc_run.py doom` compares each menu with the mock, and walks the menus by the knob: Options, a new game's episode and skill (not started), a save to the last slot by three clicks, Load Game listing it.
+
+**Measured on the unit:** `rc_run.py doom` (`logs/rc/20261201-215957`), VERDICT PASS: every menu and question equal to its mock (the main menu, Options, the episode, the skill, Save Game with the slot being named, Load Game, Quit Game's question); a save by the knob in slot 7 named `E1M1`, listed by Load Game; the rest as before (demos 56.9, 56.4, 54.3 frames a second; drawing 3.5 s after `doom`). Two runs before it failed on the run's own mistakes, not the firmware's: `rc_run.py` dropped the `@menu` lines (not among its reply tags), and turned to the last slot by its label, which every empty slot shares.
+
 ## Left
 
-The owner, at the unit: E1M1 played from the PC with `tools/doom_keys/doom_keys.py` to its exit, and what only the glass shows judged: the tone (Doom's gamma step 3 and the driver's curve), the HUD, the world's proportions, how much the glass smears at 35 frames a second, and the menus scaled down. That closes the ADR, or names what to change.
+The owner, at the unit: E1M1 played from the PC with `tools/doom_keys/doom_keys.py` to its exit, and what only the glass shows judged: the tone (Doom's gamma step 3 and the driver's curve), the HUD, the world's proportions, how much the glass smears at 35 frames a second, and the menus as text. That closes the ADR, or names what to change.

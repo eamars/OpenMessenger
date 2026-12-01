@@ -903,6 +903,9 @@ void M_SaveSelect(int choice)
   strcpy(saveOldString,savegamestrings[choice]);
   if (!strcmp(savegamestrings[choice],s_EMPTYSTRING)) // Ty 03/27/98 - externalized
     savegamestrings[choice][0] = 0;
+  /* Open Messenger (ADR-004): an empty slot named after the map, so the knob alone can save (a click takes it) */
+  if (!savegamestrings[choice][0] && gamestate == GS_LEVEL)
+    snprintf(savegamestrings[choice], SAVESTRINGSIZE, "E%dM%d", gameepisode, gamemap);
   saveCharIndex = strlen(savegamestrings[choice]);
 }
 
@@ -5222,9 +5225,79 @@ void M_StartControlPanel (void)
 // killough 9/29/98: Significantly reformatted source
 //
 
+/*
+ * Open Messenger (ADR-004): Doom's menus as text. Their words are pictures in the WAD, a blur at the panel's half
+ * size, so the menus the game is played from are given to the port as rows of text (doom/main/doom_menu.c draws them
+ * in its fonts) and Doom's own drawing of them is skipped. The setup screens and the help pages keep Doom's drawing.
+ */
+static const char *const M_TextMain[] =
+  {"New Game", "Options", "Load Game", "Save Game", "Read This!", "Quit Game"};
+static const char *const M_TextEpisode[] =
+  {"Knee-Deep in the Dead", "The Shores of Hell", "Inferno", "Thy Flesh Consumed"};
+static const char *const M_TextSkill[] =
+  {"I'm too young to die.", "Hey, not too rough.", "Hurt me plenty.", "Ultra-Violence.", "Nightmare!"};
+static const char *const M_TextOptions[] =
+  {"General", "Setup", "End Game", "Messages", "Screen Size", "", "Mouse Sensitivity", "Sound Volume"};
+
+static boolean M_DrawText(void)
+{
+  const char *title;
+  const char *const *labels = NULL;
+  int i;
+
+  if (currentMenu == &MainDef)
+    title = "DOOM", labels = M_TextMain;
+  else if (currentMenu == &EpiDef)
+    title = "Which Episode?", labels = M_TextEpisode;
+  else if (currentMenu == &NewDef)
+    title = "Choose Skill Level:", labels = M_TextSkill;
+  else if (currentMenu == &OptionsDef)
+    title = "Options", labels = M_TextOptions;
+  else if (currentMenu == &LoadDef)
+    title = "Load Game";
+  else if (currentMenu == &SaveDef)
+    title = "Save Game";
+  else
+    return false;
+
+  I_MenuTitle(title);
+  for (i = 0; i < currentMenu->numitems; i++)
+    {
+      const menuitem_t *item = &currentMenu->menuitems[i];
+      char slot[SAVESTRINGSIZE + 1];
+      const char *label;
+      const char *value = "";
+
+      if (item->status == -1)
+        continue;
+      if (labels)
+        label = labels[i];
+      else if (saveStringEnter && i == saveSlot)
+        {
+          snprintf(slot, sizeof(slot), "%s_", savegamestrings[i]);
+          label = slot;
+        }
+      else
+        label = savegamestrings[i];
+      if (currentMenu == &OptionsDef && i == messages)
+        value = showMessages ? "On" : "Off";
+      I_MenuRow(label, value, item->status != 0, i == itemOn);
+    }
+  return true;
+}
+
 void M_Drawer (void)
 {
   inhelpscreens = false;
+
+  /* Open Messenger (ADR-004): a question, or a menu M_DrawText knows, drawn as text by the port */
+  if (messageToPrint)
+    {
+      I_MenuQuestion(messageString);
+      return;
+    }
+  if (menuactive && M_DrawText())
+    return;
 
   // Horiz. & Vertically center string and print it.
   // killough 9/29/98: simplified code, removed 40-character width limit
@@ -5551,6 +5624,14 @@ void M_Init(void)
     default:
       break;
     }
+
+  /* Open Messenger (ADR-004): the menus trimmed to what the unit plays. No help pages (small print in a picture),
+   * no setup screens, screen size (the port's HUD takes the status bar's place), mouse or sound */
+  if (gamemode != commercial)
+    MainMenu[readthis].status = -1;
+  OptionsMenu[general].status = OptionsMenu[setup].status = -1;
+  OptionsMenu[scrnsize].status = OptionsMenu[mousesens].status = OptionsMenu[soundvol].status = -1;
+  OptionsDef.lastOn = endgame;
 
   M_InitHelpScreen();   // init the help screen       // phares 4/08/98
   M_InitExtendedHelp(); // init extended help screens // phares 3/30/98

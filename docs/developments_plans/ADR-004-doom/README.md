@@ -77,7 +77,7 @@ One change to the partition table, at its end, so nothing moves: the pager's mes
 - **The proportions:** PrBoom assumes a 4:3 screen, so on the 2:1 panel the world would look half again too wide. The projection is set for square pixels: 90° across, as Doom, and less above and below. Settled at the glass.
 - **Brightness:** Doom's palette is dark. Doom's own gamma steps (F11) and a tone curve for the game are set at the glass with the owner. The driver's calibration stays the panel's.
 - **A HUD in our fonts.** At this size Doom's status bar would be 10 pixels tall, its digits 4: unreadable. So the view takes the whole panel (Doom's full screen), and our own HUD shows health, armour, ammo and keys, and Doom's messages ("You got the shotgun!"), in the menu's faces. It is drawn on the grey frame after the downscale. Its layout is settled on a mock-up first (`tools/ui_mock`, drawn over a real frame snapped from the unit), as every screen is.
-- **Doom's menus, automap, intermission and title screens stay its own,** scaled down. Whether they read well is seen at the glass in gate 1; they are redrawn only if the owner wants.
+- **Doom's automap, intermission and title screens stay its own,** scaled down. **Its menus and questions are text** (the owner, after playing: "replace the in game menu with something that is more readable"): Doom's menu words are pictures, a blur at half size, so the menus a game is played from (the main menu, the episode, the skill, Options, Load and Save Game) and its questions ("are you sure?") are drawn in the HUD's faces, in the pager's menu grid, the glass on black over the whole screen; mock-up first (`doom_12864.py`). They keep only what the unit plays: no help pages, setup screens, screen size, mouse or sound. A save to an empty slot is named after the map, so the knob saves in three clicks.
 
 ### The controls
 
@@ -111,5 +111,5 @@ Assumed, unless the owner says otherwise:
 - **Sound and music** (the owner: none).
 - **A bigger game:** the registered or Ultimate Doom and Doom II do not fit beside the pager.
 - **Pages while playing.** Doom has no Wi-Fi, so agents' pages are refused while it runs. An idea for later: Doom joins the network and shows a page as its message line, the pager's API on top of the game.
-- Doom's menus redrawn in our fonts; recorded demos; PWADs; multiplayer.
+- Recorded demos; PWADs; multiplayer.
 - The OpenTrickler controller.

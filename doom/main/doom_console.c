@@ -90,6 +90,37 @@ static void doom_console_stats(void) {
 }
 
 
+// What the frame showed of Doom's menu: `@menu none`, `@menu list focus=<i> title=<t>` and a `@menurow` a row, or
+// `@menu question text=<t>` with its line breaks as "\n"
+static void doom_console_menu(const doom_menu_t *menu) {
+    if (menu->kind == DOOM_MENU_LIST) {
+        printf("@menu list focus=%d title=%s\n", menu->focus, menu->title);
+        for (int i = 0; i < menu->count; i++) {
+            const doom_menu_row_t *row = &menu->rows[i];
+            printf("@menurow available=%d value=%s label=%s\n", row->available ? 1 : 0, row->value, row->label);
+        }
+    }
+    else if (menu->kind == DOOM_MENU_QUESTION) {
+        char text[DOOM_MENU_QUESTION_MAX * 2];
+        size_t len = 0;
+        for (const char *c = menu->question; *c != '\0' && len + 3 < sizeof(text); c++) {
+            if (*c == '\n') {
+                text[len++] = '\\';
+                text[len++] = 'n';
+            }
+            else {
+                text[len++] = *c;
+            }
+        }
+        text[len] = '\0';
+        printf("@menu question text=%s\n", text);
+    }
+    else {
+        printf("@menu none\n");
+    }
+}
+
+
 static void doom_console_snap(void) {
     static uint8_t pixels[MINI12864_PIXELS];
     char line[DOOM_CONSOLE_SNAP_CHUNK / 3 * 4 + 1];
@@ -104,6 +135,7 @@ static void doom_console_snap(void) {
     doom_video_unlock();
     printf("@hud shown=%d ammo=%d health=%d armour=%d keys=%s message=%s\n", hud.shown ? 1 : 0, hud.ammo, hud.health,
            hud.armour, hud.keys[0] != '\0' ? hud.keys : "-", hud.message);
+    doom_console_menu(&hud.menu);
     printf("@snap %d %d grey8 bright=0\n", MINI12864_WIDTH, MINI12864_HEIGHT);
     for (size_t at = 0; at < sizeof(pixels); at += DOOM_CONSOLE_SNAP_CHUNK) {
         size_t piece = sizeof(pixels) - at < DOOM_CONSOLE_SNAP_CHUNK ? sizeof(pixels) - at : DOOM_CONSOLE_SNAP_CHUNK;

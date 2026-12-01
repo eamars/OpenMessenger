@@ -86,7 +86,7 @@ import doom_12864 as doom_mock  # noqa: E402
 REPLY_TIMEOUT_S = 5.0
 # The console's reply lines, by their tags (main/tools/console.c)
 REPLY_TAG = re.compile(r"@(?:ok|err|sd|snap|screen|state|msg|wifi|clock|pins|posted|help|display|demo|lvgl|doom|"
-                       r"timedemo|hud)(?:\b|$)")
+                       r"timedemo|hud|menu|menurow)(?:\b|$)")
 # Doom's keys by their codes (doom/components/prboom/include/doomdef.h's KEYD_), and its default bindings
 DOOM_KEYS = {"up": 0xad, "down": 0xaf, "left": 0xac, "right": 0xae, "escape": 27, "enter": 13, "map": 9,
              "fire": 0x80 + 0x1d, "use": 0x20, "run": 0x80 + 0x36, "y": ord("y"), "n": ord("n")}
@@ -1259,12 +1259,13 @@ class DoomRun:
 
     def snap(self, caption, name=None):
         """
-        The screen, with what Doom's HUD showed on that frame (`@hud`): when it showed anything, the mock's HUD
-        (tools/ui_mock/doom_12864.py) is drawn over the snap and must change no pixel. The frame is kept as
-        <name>.grey in the session, a byte a pixel, for the mock-up's frames.
+        The screen, with what Doom's HUD and menu showed on that frame (`@hud`, `@menu`): when the HUD showed anything,
+        the mock's HUD (tools/ui_mock/doom_12864.py) is drawn over the snap and must change no pixel; a menu or a
+        question covers the screen, and the mock's must equal it. The frame is kept as <name>.grey in the session, a
+        byte a pixel, for the mock-up's frames.
 
         Returns:
-            (what the screen shows, the HUD's values as the unit said)
+            (what the screen shows, the HUD's values as the unit said, with "menu": the menu's or None)
         """
         what, panel = self.unit.snap()
         line = next((text for text in self.unit.last_lines if text.startswith("@hud ")), "")
@@ -1272,10 +1273,21 @@ class DoomRun:
         if not found:
             raise RuntimeError(f"snap: no @hud line ({line!r})")
         hud = {"shown": found.group(1) == "1", "ammo": int(found.group(2)), "health": int(found.group(3)),
-               "armour": int(found.group(4)), "keys": found.group(5).strip("-"), "message": found.group(6)}
+               "armour": int(found.group(4)), "keys": found.group(5).strip("-"), "message": found.group(6),
+               "menu": self.menu_of(self.unit.last_lines)}
         if name:
             (self.unit.session / f"{name}.grey").write_bytes(bytes(v for row in panel.v for v in row))
-        if hud["shown"] or hud["message"]:
+        if hud["menu"]:
+            drawn = GreyPanel()
+            drawn.v = [row[:] for row in panel.v]
+            if hud["menu"]["kind"] == "list":
+                doom_mock.menu(drawn, hud["menu"]["title"], hud["menu"]["rows"], hud["menu"]["focus"])
+            else:
+                doom_mock.question(drawn, hud["menu"]["text"])
+            wrong = differ(panel, drawn)
+            if wrong:
+                self.fail(f"{caption}: the menu differs from the mock's at {len(wrong)} pixels, first {wrong[:5]}")
+        elif hud["shown"] or hud["message"]:
             drawn = GreyPanel()
             drawn.v = [row[:] for row in panel.v]
             if hud["shown"]:
@@ -1288,6 +1300,116 @@ class DoomRun:
         self.pictures.append(panel)
         self.captions.append(caption)
         return what, hud
+
+    @staticmethod
+    def menu_of(lines):
+        """Doom's menu as the snap's `@menu` lines give it: a dict of its kind, title, rows and focus, or None."""
+        menu = None
+        for text in lines:
+            if text.startswith("@menu list "):
+                found = re.match(r"@menu list focus=(\d+) title=(.*)$", text)
+                menu = {"kind": "list", "focus": int(found.group(1)), "title": found.group(2), "rows": []}
+            elif text.startswith("@menurow ") and menu:
+                found = re.match(r"@menurow available=(\d) value=(\S*) label=(.*)$", text)
+                menu["rows"].append((found.group(3), found.group(2), found.group(1) == "1"))
+            elif text.startswith("@menu question "):
+                menu = {"kind": "question", "text": text[len("@menu question text="):].replace("\\n", "\n")}
+        return menu
+
+    def menu_now(self, caption):
+        """A snap a moment after a press, and Doom's menu on it (None when none is up)."""
+        time.sleep(0.4)
+        return self.snap(caption)[1]["menu"]
+
+    def menu_to(self, label, caption):
+        """In the menu up, the knob turned to the row `label` and a snap of it. Returns the menu."""
+        time.sleep(0.4)
+        menu = self.snap(caption)[1]["menu"]
+        self.pictures.pop()
+        self.captions.pop()
+        labels = [row[0] for row in (menu or {}).get("rows", [])]
+        if label not in labels:
+            raise RuntimeError(f"{caption}: no row {label!r} in {labels}")
+        steps = labels.index(label) - menu["focus"]
+        if steps:
+            self.unit.must(f"press {'cw' if steps > 0 else 'ccw'} {abs(steps)}")
+        menu = self.menu_now(caption)
+        if not menu or menu["rows"][menu["focus"]][0] != label:
+            self.fail(f"{caption}: the focus is not on {label!r}")
+        return menu
+
+    def menus(self):
+        """
+        Doom's menus as text, by the knob: each against the mock; Options; a new game's episode and skill (not
+        started); a save named after the map in three clicks; the slot then listed by Load Game.
+        """
+        unit = self.unit
+        unit.must("press back")
+        menu = self.menu_now("the menu as text (Back)")
+        if not menu or menu["title"] != "DOOM":
+            self.fail(f"Back: not Doom's main menu as text ({menu})")
+            return
+        if "Read This!" in [row[0] for row in menu["rows"]]:
+            self.fail("the main menu still has Read This!")
+        self.menu_to("Options", "the menu on Options")
+        unit.must("press click")
+        menu = self.menu_now("Options")
+        if not menu or [row[0] for row in menu["rows"]] != ["End Game", "Messages"]:
+            self.fail(f"Options: not End Game and Messages ({menu})")
+        unit.must("press back")
+        time.sleep(0.4)
+        if self.snap("Back: the menu closed")[1]["menu"]:
+            self.fail("Back in Options did not close the menu")
+        self.pictures.pop()
+        self.captions.pop()
+
+        unit.must("press back")
+        self.menu_to("New Game", "the menu on New Game")
+        unit.must("press click")
+        menu = self.menu_now("New Game: the episode")
+        if not menu or menu["title"] != "Which Episode?":
+            self.fail(f"New Game: not the episodes ({menu})")
+        unit.must("press click")
+        menu = self.menu_now("the skill")
+        if not menu or menu["title"] != "Choose Skill Level:":
+            self.fail(f"the episode: not the skill ({menu})")
+        unit.must("press back")
+
+        unit.must("press back")
+        self.menu_to("Save Game", "the menu on Save Game")
+        unit.must("press click")
+        menu = self.menu_now("Save Game")
+        if not menu or menu["title"] != "Save Game" or len(menu["rows"]) != 8:
+            self.fail(f"Save Game: not its 8 slots ({menu})")
+            unit.must("press back")
+            return
+        # The empty slots share their label: the last is reached by turning, not by name
+        if menu["focus"] != 7:
+            unit.must(f"press cw {7 - menu['focus']}")
+        menu = self.menu_now("Save Game: the last slot")
+        if not menu or menu["focus"] != 7:
+            self.fail(f"Save Game: the focus is not on the last slot ({menu and menu['focus']})")
+        unit.must("press click")
+        menu = self.menu_now("Save Game: the last slot named")
+        named = menu["rows"][menu["focus"]][0] if menu else ""
+        if not named.startswith("E1M") or not named.endswith("_"):
+            self.fail(f"Save Game: the slot's name {named!r}, not the map's")
+        unit.must("press click")
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            saved = self.hud_now("Save Game: saved by the knob")
+            if saved["message"].lower().startswith("game saved"):
+                break
+        else:
+            self.fail(f"a save by the knob: no 'game saved' (the HUD says {saved['message']!r})")
+        unit.must("press back")
+        self.menu_to("Load Game", "the menu on Load Game")
+        unit.must("press click")
+        menu = self.menu_now("Load Game")
+        if not menu or menu["rows"][7][0] != named.rstrip("_") or not menu["rows"][7][2]:
+            self.fail(f"Load Game: the last slot is not {named.rstrip('_')!r} ({menu and menu['rows'][7]})")
+        unit.must("press back")
+        unit.note(f"menus: as text, each against the mock; saved and listed as {named.rstrip('_')!r} by the knob")
 
     def key(self, name, hold=0.15):
         self.unit.must(f"key down {DOOM_KEYS[name]}")
@@ -1487,6 +1609,7 @@ class DoomRun:
                 self.fail(f"E1M{mission}: no HUD")
 
         self.play()
+        self.menus()
 
         self.key("escape")
         time.sleep(0.5)

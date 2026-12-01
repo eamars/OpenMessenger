@@ -123,83 +123,36 @@ static void doom_hud_card(uint8_t *fb, int x, int which) {
 }
 
 
-// A line of Doom's message: a span of its text, and "..." after it when the message was cut there
-typedef struct {
-    const char *at;
-    int len;
-    bool cut;
-} doom_hud_line_t;
-
-
 // Doom's message in lines of `width` pixels at most, broken at spaces; past MESSAGE_LINES the last is cut with "..."
-// (doom_12864.py's wrap: a line is the words joined by their single spaces, so it is a span of the text)
-static int doom_hud_wrap(const char *text, int width, doom_hud_line_t out[MESSAGE_LINES]) {
-    doom_hud_line_t lines[DOOM_HUD_MESSAGE_MAX];
-    int count = 0;
-    const char *line_at = text;
-    int line_len = 0;
-    const char *at = text;
-    while (true) {
-        const char *space = strchr(at, ' ');
-        int word_len = space != NULL ? (int) (space - at) : (int) strlen(at);
-        const char *trial_at = line_len > 0 ? line_at : at;
-        int trial_len = line_len > 0 ? (int) (at + word_len - line_at) : word_len;
-        if (doom_font_width(&doom_font_text, trial_at, trial_len) <= width) {
-            line_at = trial_at;
-            line_len = trial_len;
-        }
-        else {
-            if (line_len > 0) {
-                lines[count++] = (doom_hud_line_t) {.at = line_at, .len = line_len};
-            }
-            line_at = at;
-            line_len = word_len;
-        }
-        if (space == NULL) {
-            break;
-        }
-        at = space + 1;
-    }
-    if (line_len > 0) {
-        lines[count++] = (doom_hud_line_t) {.at = line_at, .len = line_len};
-    }
+static int doom_hud_wrap(const char *text, int width, doom_font_line_t out[MESSAGE_LINES]) {
+    doom_font_line_t lines[DOOM_HUD_MESSAGE_MAX];
+    int count = doom_font_wrap(&doom_font_text, text, width, lines, DOOM_HUD_MESSAGE_MAX);
     if (count > MESSAGE_LINES) {
-        doom_hud_line_t *last = &lines[MESSAGE_LINES - 1];
-        int dots = doom_font_width(&doom_font_text, "...", 3);
-        while (last->len > 0 && doom_font_width(&doom_font_text, last->at, last->len) + dots > width) {
-            last->len--;
-        }
-        while (last->len > 0 && last->at[last->len - 1] == ' ') {
-            last->len--;
-        }
-        last->cut = true;
+        doom_font_cut(&doom_font_text, &lines[MESSAGE_LINES - 1], width);
         count = MESSAGE_LINES;
     }
-    for (int i = 0; i < count; i++) {
-        out[i] = lines[i];
-    }
+    memcpy(out, lines, sizeof(lines[0]) * count);
     return count;
 }
 
 
 static void doom_hud_draw_message(uint8_t *fb, const char *text) {
-    doom_hud_line_t lines[MESSAGE_LINES];
+    doom_font_line_t lines[MESSAGE_LINES];
     int count = doom_hud_wrap(text, W - 4, lines);
     int line_h = doom_font_text.cap + doom_font_text.descent + 1;
     doom_hud_rect(fb, 0, 0, W, line_h * count, BLACK);
     for (int n = 0; n < count; n++) {
         int base = n * line_h + doom_font_text.cap;
-        int x = 2 + doom_font_draw(fb, &doom_font_text, 2, base, lines[n].at, lines[n].len, GLASS);
-        if (lines[n].cut) {
-            doom_font_draw(fb, &doom_font_text, x, base, "...", 3, GLASS);
-        }
+        doom_font_draw_line(fb, &doom_font_text, 2, base, &lines[n], GLASS);
     }
 }
 
 
 void doom_hud_draw(uint8_t *fb) {
     doom_hud_t now = {0};
-    if (gamestate == GS_LEVEL) {
+    // Doom's menu covers the screen: no HUD under it
+    bool menu = doom_menu_draw(fb, &now.menu);
+    if (!menu && gamestate == GS_LEVEL) {
         const player_t *player = &players[displayplayer];
         // The band where Doom's status bar is: shown only when Doom shows its bar (not at full screen)
         if (viewheight < SCREENHEIGHT) {

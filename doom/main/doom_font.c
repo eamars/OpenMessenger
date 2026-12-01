@@ -131,3 +131,63 @@ int doom_font_draw(uint8_t *framebuffer, const doom_font_t *font, int x, int bas
     }
     return x - start;
 }
+
+
+int doom_font_wrap(const doom_font_t *font, const char *text, int width, doom_font_line_t *lines, int room) {
+    int count = 0;
+    const char *line_at = text;
+    int line_len = 0;
+    const char *at = text;
+    while (count < room) {
+        const char *space = strchr(at, ' ');
+        int word_len = space != NULL ? (int) (space - at) : (int) strlen(at);
+        const char *trial_at = line_len > 0 ? line_at : at;
+        int trial_len = line_len > 0 ? (int) (at + word_len - line_at) : word_len;
+        if (doom_font_width(font, trial_at, trial_len) <= width) {
+            line_at = trial_at;
+            line_len = trial_len;
+        }
+        else {
+            if (line_len > 0) {
+                lines[count++] = (doom_font_line_t) {.at = line_at, .len = line_len};
+            }
+            line_at = at;
+            line_len = word_len;
+        }
+        if (space == NULL) {
+            break;
+        }
+        at = space + 1;
+    }
+    if (line_len > 0 && count < room) {
+        lines[count++] = (doom_font_line_t) {.at = line_at, .len = line_len};
+    }
+    return count;
+}
+
+
+void doom_font_cut(const doom_font_t *font, doom_font_line_t *line, int width) {
+    int dots = doom_font_width(font, "...", 3);
+    while (line->len > 0 && doom_font_width(font, line->at, line->len) + dots > width) {
+        line->len--;
+    }
+    while (line->len > 0 && line->at[line->len - 1] == ' ') {
+        line->len--;
+    }
+    line->cut = true;
+}
+
+
+int doom_font_draw_line(uint8_t *framebuffer, const doom_font_t *font, int x, int base, const doom_font_line_t *line,
+                        uint8_t grey) {
+    int width = doom_font_draw(framebuffer, font, x, base, line->at, line->len, grey);
+    if (line->cut) {
+        width += doom_font_draw(framebuffer, font, x + width, base, "...", 3, grey);
+    }
+    return width;
+}
+
+
+int doom_font_line_width(const doom_font_t *font, const doom_font_line_t *line) {
+    return doom_font_width(font, line->at, line->len) + (line->cut ? doom_font_width(font, "...", 3) : 0);
+}
